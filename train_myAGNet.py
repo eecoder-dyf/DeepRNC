@@ -16,8 +16,9 @@ from datasets.image_mm import ImageFolder_MM
 import os.path as osp
 import sys
 from utils.tools import *
+from compressai.utils.eval_model.__main__ import compute_metrics
 
-model_path = 'myAGNet_NIR'
+model_path = 'exp_myAGNet_NIR'
 os.makedirs(model_path, exist_ok=True)
 model_latest = os.path.join(model_path, 'last.pth')
 model_best = os.path.join(model_path, 'best.pth')
@@ -112,17 +113,25 @@ class Trainer:
         self.model.eval()
         with torch.no_grad():
             testepoch_loss = []
+            psnr1 = []
+            psnr2 = []
             for batch, input in enumerate(self.test_loader):
-                input1, input2 = inputs[0], inputs[1]
+                input1, input2 = input[0], input[1]
                 input1 = input1['data'].cuda()
                 input2 = input2['data'].cuda()
                 x_hat, y_hat, fc = self.model(input1, input2)
-                # view_tensor(fc, osp.join('myAG_save', 'fc'), str(batch))
-                # view_tensor(input1, osp.join('myAG_save', 'input1'), str(batch))
-                # view_tensor(input2, osp.join('myAG_save', 'input2'), str(batch))
+                view_tensor(fc, osp.join(model_path, 'fc'), str(batch))
+                view_tensor(input1, osp.join(model_path, 'input1'), str(batch))
+                view_tensor(input2, osp.join(model_path, 'input2'), str(batch))
                 loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
-                testepoch_loss.append(loss1.item())
+                metric1 = compute_metrics(input1, x_hat)
+                metric2 = compute_metrics(input2, y_hat)
 
+                testepoch_loss.append(loss1.item())
+                psnr1.append(metric1['psnr'])
+                psnr2.append(metric2['psnr'])
+
+            print(f"PSNR1:{np.mean(psnr1)}, PSNR2:{np.mean(psnr2)}")
             if np.mean(testepoch_loss) < self.best_loss:
                 torch.save(state, os.path.join(model_path, 'best.pth'))
                 print('Covered!')

@@ -112,6 +112,12 @@ def parse_args(argv):
     )
 
     parser.add_argument(
+        '--agnet',
+        type=str,
+        help='Load AGnet checkpoint name'
+    )
+
+    parser.add_argument(
         '--save',
         action='store_true',
         help='Save model to disk'

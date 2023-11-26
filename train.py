@@ -9,7 +9,7 @@ from utils.config import parse_args
 from datasets.image_mm import ImageFolder_MM
 from model.net import MMComressionModel
 import random
-
+from collections import OrderedDict
 
 def main(argv):
     args = parse_args(argv)
@@ -52,6 +52,16 @@ def main(argv):
     else:
         print("train from none")
         last_epoch = -1
+
+    if args.agnet:
+        agnet_ckpt = torch.load(args.agnet, map_location=device)
+        agnet_statedict = OrderedDict()
+        for key in agnet_ckpt['model']:
+            if key.startswith("module.agnet."):
+                k = key.replace("module.agnet.", "")
+                agnet_statedict[k] = agnet_ckpt['model'][key]
+        net.agnet.load_state_dict(agnet_statedict)
+        print("load agnet ok")
 
     if args.save:
         writer = SummaryWriter(os.path.join(args.exp_name, f'lambda_{args.lmbda}', 'tblog'))
