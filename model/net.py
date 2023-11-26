@@ -210,8 +210,7 @@ class MMComressionModel(CompressionModel):
         self.aft_igdn2 = GDN(in_channels=f_channels, inverse=True)
         self.aft_conv2 = nn.Conv2d(in_channels=2 * f_channels, out_channels=f_channels, kernel_size=3, stride=1, padding=1)
 
-        self.fdecoder1 = FDecoder(num_channels=f_channels, out_channels=3)
-        self.fdecoder2 = FDecoder(num_channels=f_channels, out_channels=3)
+        self.fdecoder = FDecoder(num_channels=f_channels, out_channels=3)
 
     def forward(self, x1, x2):
         f1 = self.fencoder(x1)  # fencoder 共享参数
@@ -262,8 +261,8 @@ class MMComressionModel(CompressionModel):
         f2u_hat = self.aft_igdn2(f2u_hat)
         f2_hat = self.aft_conv2(torch.cat([f2u_hat, fc_hat], dim=1))
 
-        x1_hat = self.fdecoder1(f1_hat)
-        x2_hat = self.fdecoder2(f2_hat)
+        x1_hat = self.fdecoder(f1_hat)
+        x2_hat = self.fdecoder(f2_hat)
 
         return {
             'x1_hat': x1_hat,
