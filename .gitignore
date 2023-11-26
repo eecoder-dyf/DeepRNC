@@ -1,0 +1,8 @@
+*.tar
+*.pth
+exp*
+__pycache__
+.idea
+*.png
+*.tiff
+*.jpg

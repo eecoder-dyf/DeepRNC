@@ -1,0 +1,103 @@
+import os
+import sys
+import torch
+import torch.nn.functional as F
+import shutil
+import torchvision
+import torchvision.transforms as transforms
+from PIL import Image
+import torch.nn as nn
+import math
+from compressai.utils.eval_model.__main__ import psnr
+from compressai.optimizers import net_aux_optimizer
+
+class AverageMeter:
+    """Compute running average."""
+    def __init__(self):
+        self.val = 0
+        self.avg = 0
+        self.sum = 0
+        self.count = 0
+
+    def update(self, val, n=1):
+        self.val = val
+        self.sum += val * n
+        self.count += n
+        self.avg = self.sum / self.count
+
+
+class RateDistortionLoss_MM(nn.Module):
+    def __init__(self, lmbda=1e-2):
+        super().__init__()
+        self.mse = nn.MSELoss()
+        self.lmbda = lmbda
+
+    def forward(self, output, target1, target2):
+        N, _, H, W = target1.shape
+        out = {}
+        num_pixels = N * H * W
+
+        out["bpp_loss"] = sum(
+            (torch.log(likelihoods).sum() / (-math.log(2) * num_pixels))
+            for likelihoods in output["likelihoods"].values()
+        )
+        out['mse_loss'] = self.mse(output['x1_hat'], target1) + self.mse(output['x2_hat'], target2)
+        out['loss'] = self.lmbda * 255 ** 2 * out['mse_loss'] + out['bpp_loss']
+
+        return out
+
+class TestPadding(object):
+    def __init__(self, h, w, p=64):
+        self.h = h
+        self.w = w
+        self.new_h = (h + p - 1) // p * p
+        self.new_w = (w + p - 1) // p * p
+        self.padding_left = (self.new_w - w) // 2
+        self.padding_right = self.new_w - w - self.padding_left
+        self.padding_top = (self.new_h - h) // 2
+        self.padding_bottom = self.new_h - h - self.padding_top
+
+    def padding(self, x):
+        return F.pad(
+            x,
+            (self.padding_left, self.padding_right, self.padding_top, self.padding_bottom),
+            mode="constant",
+            value=0,
+        )
+
+    def repadding(self, x):
+        return F.pad(x, (-self.padding_left, -self.padding_right, -self.padding_top, -self.padding_bottom))
+
+def save_checkpoint(state, is_best, filename='checkpoint_best_loss.pth.tar'):
+    if is_best:
+        if os.path.exists(filename):
+            shutil.copy(filename, filename+'.copy') # 做好备份，防止写盘时突然断开导致模型文件损坏
+        torch.save(state, filename)
+        if os.path.exists(filename +".copy"):
+            os.remove(filename+".copy")
+
+def configure_optimizers(net, args):
+    """Separate parameters for the main optimizer and the auxiliary optimizer.
+    Return two optimizers"""
+    conf = {
+        "net": {"type": "Adam", "lr": args.learning_rate},
+        "aux": {"type": "Adam", "lr": args.aux_learning_rate},
+    }
+    optimizer = net_aux_optimizer(net, conf)
+    return optimizer["net"], optimizer["aux"]
+
+class CustomDataParallel(nn.DataParallel):
+    """Custom DataParallel to access the module methods."""
+
+    def __getattr__(self, key):
+        try:
+            return super().__getattr__(key)
+        except AttributeError:
+            return getattr(self.module, key)
+        
+def cal_psnr(input, target):
+    mse = nn.functional.mse_loss(input, target)
+    return 10 * math.log10(1/mse)
+
+
+

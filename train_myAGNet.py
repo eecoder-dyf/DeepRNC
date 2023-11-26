@@ -1,0 +1,139 @@
+import os
+import glob
+import cv2
+import time
+import torch
+import random
+import matplotlib
+import numpy as np
+import torch.optim as optim
+import matplotlib.pyplot as plt
+from torch.nn import MSELoss
+from model.myAGNet import PreModel
+from torchvision import transforms
+from torch.utils.data import DataLoader
+from datasets.image_mm import ImageFolder_MM
+import os.path as osp
+import sys
+from utils.tools import *
+
+model_path = 'myAGNet_NIR'
+os.makedirs(model_path, exist_ok=True)
+model_latest = os.path.join(model_path, 'last.pth')
+model_best = os.path.join(model_path, 'best.pth')
+
+
+def view_tensor(data, path, name):
+    data = data.squeeze(0)
+    if data.shape[1] > 3:
+        data = data.transpose(0, 2)
+        data = torch.nn.functional.avg_pool1d(data, data.shape[2])
+        print(data.shape)
+        data = data.transpose(0, 2)
+    os.makedirs(path, exist_ok=True)
+    reimage = data.cpu().clone()
+    reimage = torch.abs(reimage)
+    reimage[reimage > 1.0] = 1.0
+    # reimage = reimage.squeeze(0)
+    reimage = transforms.ToPILImage()(reimage)
+    print("saving")
+    reimage.save(osp.join(path, name + '.png'))
+
+
+class Trainer:
+    def __init__(self):
+        self.epoch = 100
+        self.batch_size = 4
+        self.patch_size = [480, 480]
+        self.criterion = MSELoss(reduction='mean')
+        self.lr = 0.0001
+        self.path = '/home/dyf/database/RGB-NIR'
+        self.train_set = ImageFolder_MM(self.path, split='train', size=self.patch_size, channels=3)
+        self.train_loader = DataLoader(self.train_set, batch_size=self.batch_size,
+                                       shuffle=True, num_workers=0)
+        self.test_set = ImageFolder_MM(self.path, split='test', size=self.patch_size, channels=3)
+        self.test_loader = DataLoader(self.test_set, batch_size=1,
+                                      shuffle=False, num_workers=0)
+        device_ids = list(range(torch.cuda.device_count()))
+        torch.cuda.set_device('cuda:{}'.format(device_ids[0]))
+        self.model = PreModel()
+        self.model = CustomDataParallel(self.model, device_ids)
+        self.model = self.model.cuda(device=device_ids[0])
+        self.optimizer = optim.Adam(self.model.parameters(), lr=self.lr)
+        self.scheduler = optim.lr_scheduler.StepLR(self.optimizer, step_size=30, gamma=0.9)
+        self.train_loss = []
+        self.test_loss = []
+        self.val_psnr = []
+        self.best_loss = float('inf')
+
+    def train(self):
+        seed = random.randint(1, 1000)
+        print("===> Random Seed: [%d]" % seed)
+        random.seed(seed)
+        torch.manual_seed(seed)
+        best = self.best_loss
+        for ep in range(1, self.epoch + 1):
+            self.model.train()
+            epoch_loss = []
+            for batch, inputs in enumerate(self.train_loader):
+                input1, input2 = inputs[0], inputs[1]
+                input1 = input1['data'].cuda()
+                input2 = input2['data'].cuda()
+                self.optimizer.zero_grad()
+                torch.cuda.synchronize()
+                start_time = time.time()
+                x_hat, y_hat, fc = self.model(input1, input2)
+                loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
+                epoch_loss.append(loss1.item())
+                loss1.backward()
+                self.optimizer.step()
+                torch.cuda.synchronize()
+                end_time = time.time()
+                if batch % 10 == 0 and batch != 0:
+                    print('Epoch:{}\tcur/all:{}/{}\tAvg Loss:{:.4f}\tTime:{:.2f}'.format(ep, batch,
+                                                                                         len(self.train_loader),
+                                                                                         loss1.item(),
+                                                                                         end_time - start_time))
+            self.scheduler.step()
+            self.train_loss.append(np.mean(epoch_loss))
+            state = {
+                'model': self.model.state_dict(),
+                'train_loss': self.train_loss
+            }
+            torch.save(state, os.path.join(model_path, 'last.pth'))
+            if ep % 5 == 0:
+                torch.save(state, os.path.join(model_path, str(ep) + '.pth'))
+        print('===> Finished Training!')
+
+    def test(self, ep):
+        state = torch.load(os.path.join(model_path, str(ep) + '.pth'))
+        self.model.load_state_dict(state['model'])
+        print("loal trained model ok")
+        self.model.eval()
+        with torch.no_grad():
+            testepoch_loss = []
+            for batch, input in enumerate(self.test_loader):
+                input1, input2 = inputs[0], inputs[1]
+                input1 = input1['data'].cuda()
+                input2 = input2['data'].cuda()
+                x_hat, y_hat, fc = self.model(input1, input2)
+                # view_tensor(fc, osp.join('myAG_save', 'fc'), str(batch))
+                # view_tensor(input1, osp.join('myAG_save', 'input1'), str(batch))
+                # view_tensor(input2, osp.join('myAG_save', 'input2'), str(batch))
+                loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
+                testepoch_loss.append(loss1.item())
+
+            if np.mean(testepoch_loss) < self.best_loss:
+                torch.save(state, os.path.join(model_path, 'best.pth'))
+                print('Covered!')
+                self.best_loss = np.mean(testepoch_loss)
+            self.test_loss.append(np.mean(testepoch_loss))
+        return self.test_loss
+
+
+if __name__ == "__main__":
+    trainer = Trainer()
+    if len(sys.argv) > 1:
+        trainer.test(sys.argv[1])
+    else:
+        trainer.train()
