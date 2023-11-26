@@ -48,7 +48,7 @@ class CommonExtractor(nn.Module):
         out = self.compress(out)
         out = F.relu(out)
         out = self.excitation(out)
-        out = torch.sigmoid(out)
+        out = F.sigmoid(out)
         x = torch.mul(x, out) 
         x = self.extraction(x)
         x = self.out_conv(x)
