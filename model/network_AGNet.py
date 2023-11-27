@@ -52,10 +52,10 @@ class Prediction(nn.Module):
         return tensor
 
 class AGNet(nn.Module):
-    def __init__(self):
+    def __init__(self, num_channels):
         super(AGNet, self).__init__()
-        self.channel = 1
-        self.num_filters = 64
+        self.channel = num_channels
+        self.num_filters = num_channels
         self.kernel_size = 3
         self.padding = 1
 
@@ -91,7 +91,7 @@ class AGNet(nn.Module):
         y_hat = self.conv_v(v) + self.conv_y_ck(c_k)
 
 
-        return p_x,p_y,p_xy, x_hat,y_hat
+        return x_hat,y_hat,c_k
     
 if __name__ == '__main__':
     from thop import profile
