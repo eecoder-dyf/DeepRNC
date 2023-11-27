@@ -19,7 +19,7 @@ def main(argv):
         random.seed(args.seed)
 
     os.makedirs(args.exp_name, exist_ok=True)
-    shutil.copytree('model', args.exp_name)
+    shutil.copytree('model', os.path.join(args.exp_name, 'model'))
 
     train_dataset = ImageFolder_MM(root=args.dataset, split='train', size=args.patch_size, channels=3,
                                    modal_list=['rgb', 'nir'])
