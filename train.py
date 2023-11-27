@@ -10,12 +10,16 @@ from datasets.image_mm import ImageFolder_MM
 from model.net import MMComressionModel
 import random
 from collections import OrderedDict
+import shutil
 
 def main(argv):
     args = parse_args(argv)
     if args.seed is not None:
         torch.manual_seed(args.seed)
         random.seed(args.seed)
+
+    os.makedirs(args.exp_name, exist_ok=True)
+    shutil.copytree('model', args.exp_name)
 
     train_dataset = ImageFolder_MM(root=args.dataset, split='train', size=args.patch_size, channels=3,
                                    modal_list=['rgb', 'nir'])
@@ -25,7 +29,7 @@ def main(argv):
                               pin_memory=True)
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=args.num_workers, shuffle=True, pin_memory=True)
 
-    net = MMComressionModel(f_channels=64, N=128, M=192, K=5)
+    net = MMComressionModel(f_channels=64, N=192, M=192, K=5)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'
         device_ids = list(range(torch.cuda.device_count()))
@@ -41,6 +45,16 @@ def main(argv):
     save_checkpoint_name = os.path.join(args.exp_name, f'lambda_{args.lmbda}', args.save_checkpoint)
     checkpoint = args.load_checkpoint if args.load_checkpoint else save_checkpoint_name
 
+    if args.agnet:
+        agnet_ckpt = torch.load(args.agnet, map_location=device)
+        agnet_statedict = OrderedDict()
+        for key in agnet_ckpt['model']:
+            if key.startswith("module.agnet."):
+                k = key.replace("module.agnet.", "")
+                agnet_statedict[k] = agnet_ckpt['model'][key]
+        net.agnet.load_state_dict(agnet_statedict)
+        print("load agnet ok")
+
     if os.path.exists(checkpoint):
         print("Loading", checkpoint)
         checkpoint = torch.load(checkpoint, map_location=device)
@@ -53,15 +67,6 @@ def main(argv):
         print("train from none")
         last_epoch = -1
 
-    if args.agnet:
-        agnet_ckpt = torch.load(args.agnet, map_location=device)
-        agnet_statedict = OrderedDict()
-        for key in agnet_ckpt['model']:
-            if key.startswith("module.agnet."):
-                k = key.replace("module.agnet.", "")
-                agnet_statedict[k] = agnet_ckpt['model'][key]
-        net.agnet.load_state_dict(agnet_statedict)
-        print("load agnet ok")
 
     if args.save:
         writer = SummaryWriter(os.path.join(args.exp_name, f'lambda_{args.lmbda}', 'tblog'))
