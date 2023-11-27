@@ -16,9 +16,9 @@ def main(argv):
     if args.seed is not None:
         torch.manual_seed(args.seed)
         random.seed(args.seed)
-
-    os.makedirs(args.exp_name, exist_ok=True)
-    os.system(f"cp -r ./model {args.exp_name}")
+    if args.save:
+        os.makedirs(args.exp_name, exist_ok=True)
+        os.system(f"cp -r ./model {args.exp_name}")
 
     train_dataset = ImageFolder_MM(root=args.dataset, split='train', size=args.patch_size, channels=3,
                                    modal_list=['rgb', 'nir'])

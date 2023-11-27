@@ -7,7 +7,7 @@ from compressai.models import CompressionModel
 from compressai.entropy_models import EntropyBottleneck
 from .entropy_models import GaussianMixtureConditional
 from compressai.ans import BufferedRansEncoder, RansDecoder
-from .myAGNet import AGNet
+from .network_AGNet import AGNet
 
 class FEncoder(nn.Module):
     def __init__(self, in_channels=3, num_channels=64):
@@ -165,11 +165,11 @@ class MMComressionModel(CompressionModel):
         self.agnet = AGNet(num_channels=f_channels)
 
         self.pre_conv1 = nn.Sequential(
-            nn.Conv2d(in_channels=2 * f_channels, out_channels=f_channels, kernel_size=3, stride=1),
+            nn.Conv2d(in_channels=2*f_channels, out_channels=f_channels, kernel_size=3, stride=1),
             GDN(in_channels=f_channels)
         )
         self.pre_conv2 = nn.Sequential(
-            nn.Conv2d(in_channels=2 * f_channels, out_channels=f_channels, kernel_size=3, stride=1),
+            nn.Conv2d(in_channels=2*f_channels, out_channels=f_channels, kernel_size=3, stride=1),
             GDN(in_channels=f_channels)
         )
 
