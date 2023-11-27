@@ -60,8 +60,9 @@ def main(argv):
         checkpoint = torch.load(checkpoint, map_location=device)
         last_epoch = checkpoint["epoch"]
         net.load_state_dict(checkpoint["state_dict"])
-        optimizer.load_state_dict(checkpoint["optimizer"])
-        aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
+        if not args.no_optim:
+            optimizer.load_state_dict(checkpoint["optimizer"])
+            aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
         # lr_scheduler.load_state_dict(checkpoint["lr_scheduler"])
     else:
         print("train from none")

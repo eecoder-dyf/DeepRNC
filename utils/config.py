@@ -123,5 +123,11 @@ def parse_args(argv):
         help='Save model to disk'
     )
 
+    parser.add_argument(
+        '--no-optim',
+        action='store_true',
+        help='whether to load optimizer'
+    )
+
     args = parser.parse_args(argv)
     return args
