@@ -3,6 +3,13 @@ import torch.nn as nn
 import torch.nn.functional as F
 import time
 
+class ParamModule(nn.Module):
+    def __init__(self, num):
+        super().__init__()
+        self.param = nn.Parameter(torch.tensor(num))
+    def forward(self):
+        return self.param
+
 class Prediction(nn.Module):
     def __init__(self, num_channels):
         super(Prediction, self).__init__()
@@ -14,41 +21,44 @@ class Prediction(nn.Module):
 
         self.layer_in = nn.Conv2d(in_channels=self.in_channel, out_channels=self.num_filters,
                                   kernel_size=self.kernel_size, padding=self.padding, stride=1, bias=False)
-        nn.init.xavier_uniform_(self.layer_in.weight.data) 
+        nn.init.xavier_uniform_(self.layer_in.weight.data)
         self.lam_in = nn.Parameter(torch.Tensor([0.01]))
 
-        self.lam_i = []
-        self.layer_down = []
-        self.layer_up = []
+        self.lam_i = nn.ModuleList()
+        self.layer_down = nn.ModuleList()
+        self.layer_up = nn.ModuleList()
         for i in range(self.num_layers):
-            down_conv = 'down_conv_{}'.format(i)  #
-            up_conv = 'up_conv_{}'.format(i)
-            lam_id = 'lam_{}'.format(i)
+            # down_conv = 'down_conv_{}'.format(i)  #
+            # up_conv = 'up_conv_{}'.format(i)
+            # lam_id = 'lam_{}'.format(i)
             layer_2 = nn.Conv2d(in_channels=self.num_filters, out_channels=self.in_channel,
                                 kernel_size=self.kernel_size, padding=self.padding, stride=1, bias=False)
             nn.init.xavier_uniform_(layer_2.weight.data)
-            setattr(self, down_conv, layer_2)
-            self.layer_down.append(getattr(self, down_conv))
+            # setattr(self, down_conv, layer_2)
+            # self.layer_down.append(getattr(self, down_conv))
+            self.layer_down.append(layer_2)
             layer_3 = nn.Conv2d(in_channels=self.in_channel, out_channels=self.num_filters,
                                 kernel_size=self.kernel_size, padding=self.padding, stride=1, bias=False)
             nn.init.xavier_uniform_(layer_3.weight.data)
-            setattr(self, up_conv, layer_3)
-            self.layer_up.append(getattr(self, up_conv))
+            # setattr(self, up_conv, layer_3)
+            # self.layer_up.append(getattr(self, up_conv))
+            self.layer_up.append(layer_3)
 
-            lam_ = nn.Parameter(torch.Tensor([0.01]))
-            setattr(self, lam_id, lam_)
-            self.lam_i.append(getattr(self, lam_id))
+            lam_ = ParamModule(0.01)
+            # setattr(self, lam_id, lam_)
+            # self.lam_i.append(getattr(self, lam_id))
+            self.lam_i.append(lam_)
+        # print(self.layer_down)
 
     def forward(self, mod):
         p1 = self.layer_in(mod)
-        tensor = torch.mul(torch.sign(p1), F.relu(torch.abs(p1) - self.lam_in))  
-
+        tensor = torch.mul(torch.sign(p1), F.relu(torch.abs(p1) - self.lam_in))
         for i in range(self.num_layers):
             p3 = self.layer_down[i](tensor)
             p4 = self.layer_up[i](p3)
             p5 = tensor - p4
             p6 = torch.add(p1, p5)
-            tensor = torch.mul(torch.sign(p6), F.relu(torch.abs(p6) - self.lam_i[i]))
+            tensor = torch.mul(torch.sign(p6), F.relu(torch.abs(p6) - self.lam_i[i]()))
         return tensor
 
 class AGNet(nn.Module):
