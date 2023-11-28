@@ -97,13 +97,13 @@ def test_epoch(epoch, dataloader, model, criterion):
     print(f'Test epoch {epoch}:'
           f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'
           f'\tLoss: {Loss.avg:.3f} |'
-          f'\tBpp loss: {BPP_Loss.avg / 2:.4f} |'
+          f'\tBpp loss: {BPP_Loss.avg / 2:.5f} |'
           f'\tMSE loss: {MSE_Loss.avg:.5f} |'
-          f'\nPSNR (dB): {(PSNR1.avg + PSNR2.avg) / 2:.3f} |'
-          f'\tPSNR1 (dB): {PSNR1.avg:.3f} |'
-          f'\tPSNR2 (dB): {PSNR2.avg:.3f} |'
-          f'\nMS-SSIM: {(MS_SSIM1.avg + MS_SSIM2.avg) / 2:.3f} |'
-          f'\tMS-SSIM1 (dB): {MS_SSIM1.avg:.3f} |'
-          f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.3f} ')
+          f'\nPSNR (dB): {(PSNR1.avg + PSNR2.avg) / 2:.4f} |'
+          f'\tPSNR1 (dB): {PSNR1.avg:.4f} |'
+          f'\tPSNR2 (dB): {PSNR2.avg:.4f} |'
+          f'\nMS-SSIM: {(MS_SSIM1.avg + MS_SSIM2.avg) / 2:.4f} |'
+          f'\tMS-SSIM1 (dB): {MS_SSIM1.avg:.4f} |'
+          f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} ')
 
     return Loss.avg
