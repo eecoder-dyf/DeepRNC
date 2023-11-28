@@ -48,8 +48,8 @@ def main(argv):
         agnet_ckpt = torch.load(args.agnet, map_location=device)
         agnet_statedict = OrderedDict()
         for key in agnet_ckpt['model']:
-            if key.startswith("module.agnet."):
-                k = key.replace("module.agnet.", "")
+            if key.startswith("module."):
+                k = key.replace("module.", "")
                 agnet_statedict[k] = agnet_ckpt['model'][key]
         net.agnet.load_state_dict(agnet_statedict)
         print("load agnet ok")
