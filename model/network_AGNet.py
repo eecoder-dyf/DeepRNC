@@ -100,8 +100,23 @@ class AGNet(nn.Module):
         x_hat = self.conv_u(u) + self.conv_x_ck(c_k)
         y_hat = self.conv_v(v) + self.conv_y_ck(c_k)
 
-
         return x_hat,y_hat,c_k
+
+class PreModel(nn.Module):
+    def __init__(self, in_channels=3, num_channels=64):
+        super().__init__()
+        from .net import FEncoder, FDecoder
+        self.fencoder = FEncoder(in_channels=in_channels, num_channels=num_channels)
+        self.fdecoder = FDecoder(num_channels=num_channels, out_channels=in_channels)
+        self.agnet = AGNet(num_channels=num_channels)
+
+    def forward(self, x1, x2):
+        f1 = self.fencoder(x1) # fencoder两个模态共享参数
+        f2 = self.fencoder(x2)
+        out1, out2, fc = self.agnet(f1,f2)
+        out1 = self.fdecoder(out1)
+        out2 = self.fdecoder(out2) # 共享参数解码
+        return out1, out2, fc
     
 if __name__ == '__main__':
     from thop import profile
