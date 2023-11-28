@@ -1,0 +1,97 @@
+import os
+import sys
+import torch
+from torch.utils.data import DataLoader
+from utils.tools import *
+from utils.epoch import test_epoch, train_epoch
+from datasets.image_mm import ImageFolder_MM
+from model.net import MMComressionModel
+import random
+from collections import OrderedDict
+import argparse
+import time
+import compressai
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        add_help=False,
+    )
+    # Common options.
+    parser.add_argument(
+        "--dataset",
+        type=str,
+        default="/home/dyf/database/RGB-NIR",
+        help="dataset path")
+
+    parser.add_argument(
+        "-c",
+        "--entropy-coder",
+        choices=compressai.available_entropy_coders(),
+        default=compressai.available_entropy_coders()[0],
+        help="entropy coder (default: %(default)s)",
+    )
+
+    parser.add_argument(
+        "--cuda",
+        action="store_true",
+        help="enable CUDA",
+    )
+
+    parser.add_argument(
+        "--entropy-estimation",
+        action="store_true",
+        help="use evaluated entropy estimation (no entropy coding)",
+    )
+
+    parser.add_argument(
+        '--lambda',
+        dest='lmbda',
+        type=float,
+        default=1e-2,
+        help='Bit-rate distortion parameter (default: %(default)s)'
+    )
+
+    parser.add_argument(
+        '--load-checkpoint',
+        type=str,
+        help='Load checkpoint name'
+    )
+
+    args = parser.parse_args(argv)
+    return args
+
+def regular_test(args):
+    val_dataset = ImageFolder_MM(root=args.dataset, split='test', size=args.patch_size, channels=3,
+                                 modal_list=['rgb', 'nir'])
+    val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
+
+    net = MMComressionModel(f_channels=64, N=192, M=192, K=5)
+    if args.cuda and torch.cuda.is_available():
+        device = 'cuda'
+        device_ids = list(range(torch.cuda.device_count()))
+        torch.cuda.set_device('cuda:{}'.format(device_ids[0]))
+        net = CustomDataParallel(net, device_ids)
+        net = net.cuda(device=device_ids[0])
+    else:
+        device = 'cpu'
+
+    criterion = RateDistortionLoss_MM(lmbda=args.lmbda)
+    checkpoint = args.load_checkpoint
+
+    if os.path.exists(checkpoint):
+        print("Loading", checkpoint)
+        checkpoint = torch.load(checkpoint, map_location=device)
+        last_epoch = checkpoint["epoch"]
+        net.load_state_dict(checkpoint["state_dict"])
+    else:
+        print("test the init net")
+        last_epoch = -1
+
+    val_loss = test_epoch(last_epoch, val_loader, net, criterion)
+
+def main(argv):
+    args = parse_args(argv)
+    regular_test(args)
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

@@ -40,9 +40,9 @@ def train_epoch(epoch, dataloader, model, criterion, optimizer, aux_optimizer=No
         BPP_Loss.update(out_criterion['bpp_loss'])
         disp_dict = {
             'loss': f'{Loss.avg:.3f}',
-            'bpp_loss': f'{BPP_Loss.avg:.3f}',
-            'mse_loss': f'{MSE_Loss.avg:.3f}',
-            'aux_loss': f'{AUX_Loss.avg:.0f}',
+            'bpp': f'{BPP_Loss.avg:.3f}',
+            'mse': f'{MSE_Loss.avg:.4f}',
+            'aux': f'{AUX_Loss.avg:.0f}',
         }
         loop.set_description(f"Epoch {epoch}")
         loop.set_postfix(disp_dict)
