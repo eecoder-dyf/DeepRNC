@@ -45,7 +45,7 @@ class Trainer:
     def __init__(self):
         self.epoch = 100
         self.batch_size = 4
-        self.patch_size = [480, 480]
+        self.patch_size = [448, 448]
         self.criterion = MSELoss(reduction='mean')
         self.lr = 0.0001
         self.path = '/home/dyf/database/RGB-NIR'
@@ -72,7 +72,6 @@ class Trainer:
         print("===> Random Seed: [%d]" % seed)
         random.seed(seed)
         torch.manual_seed(seed)
-        best = self.best_loss
         for ep in range(1, self.epoch + 1):
             self.model.train()
             epoch_loss = []
@@ -97,6 +96,11 @@ class Trainer:
                                                                                          end_time - start_time))
             self.scheduler.step()
             self.train_loss.append(np.mean(epoch_loss))
+            if np.mean(epoch_loss) < self.best_loss:
+                self.best_loss = np.mean(epoch_loss)
+                best = True
+            else:
+                best = False
             state = {
                 'model': self.model.state_dict(),
                 'train_loss': self.train_loss
@@ -104,6 +108,8 @@ class Trainer:
             torch.save(state, os.path.join(model_path, 'last.pth'))
             if ep % 5 == 0:
                 torch.save(state, os.path.join(model_path, str(ep) + '.pth'))
+            if best:
+                torch.save(state, os.path.join(model_path, 'best.pth'))
         print('===> Finished Training!')
 
     def test(self, ep):
@@ -132,11 +138,11 @@ class Trainer:
                 psnr2.append(metric2['psnr'])
 
             print(f"PSNR1:{np.mean(psnr1)}, PSNR2:{np.mean(psnr2)}")
-            if np.mean(testepoch_loss) < self.best_loss:
-                torch.save(state, os.path.join(model_path, 'best.pth'))
-                print('Covered!')
-                self.best_loss = np.mean(testepoch_loss)
-            self.test_loss.append(np.mean(testepoch_loss))
+            # if np.mean(testepoch_loss) < self.best_loss:
+            #     torch.save(state, os.path.join(model_path, 'best.pth'))
+            #     print('Covered!')
+            #     self.best_loss = np.mean(testepoch_loss)
+            # self.test_loss.append(np.mean(testepoch_loss))
         return self.test_loss
 
 
