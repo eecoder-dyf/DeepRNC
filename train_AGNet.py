@@ -9,7 +9,7 @@ import numpy as np
 import torch.optim as optim
 import matplotlib.pyplot as plt
 from torch.nn import MSELoss
-from model.network_AGNet import PreModel
+from model.network_AGNet import AGNet
 from torchvision import transforms
 from torch.utils.data import DataLoader
 from datasets.image_mm import ImageFolder_MM
@@ -43,8 +43,8 @@ def view_tensor(data, path, name):
 
 class Trainer:
     def __init__(self):
-        self.epoch = 100
-        self.batch_size = 4
+        self.epoch = 20
+        self.batch_size = 8
         self.patch_size = [448, 448]
         self.criterion = MSELoss(reduction='mean')
         self.lr = 0.0001
@@ -57,7 +57,7 @@ class Trainer:
                                       shuffle=False, num_workers=0)
         device_ids = list(range(torch.cuda.device_count()))
         torch.cuda.set_device('cuda:{}'.format(device_ids[0]))
-        self.model = PreModel()
+        self.model = AGNet(num_channels=3, num_filters=64)
         self.model = CustomDataParallel(self.model, device_ids)
         self.model = self.model.cuda(device=device_ids[0])
         self.optimizer = optim.Adam(self.model.parameters(), lr=self.lr)
@@ -106,8 +106,7 @@ class Trainer:
                 'train_loss': self.train_loss
             }
             torch.save(state, os.path.join(model_path, 'last.pth'))
-            if ep % 5 == 0:
-                torch.save(state, os.path.join(model_path, str(ep) + '.pth'))
+            torch.save(state, os.path.join(model_path, str(ep) + '.pth'))
             if best:
                 torch.save(state, os.path.join(model_path, 'best.pth'))
         print('===> Finished Training!')
