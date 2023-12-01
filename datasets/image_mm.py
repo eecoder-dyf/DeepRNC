@@ -63,7 +63,4 @@ class ImageFolder_MM(Dataset):
 if __name__ == "__main__":
     dataset = ImageFolder_MM()
     x = dataset.__getitem__(0)
-    print(x)
-    # for k in x.keys():
-    #     print(k)
-    #     print(x[k].shape)
+    print(x[0]['modal'])
