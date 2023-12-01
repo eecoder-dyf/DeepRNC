@@ -46,6 +46,16 @@ class RateDistortionLoss_MM(nn.Module):
 
         return out
 
+    def compute_bpp(self, output):
+        N, _, H, W = output['x1_hat'].shape
+        num_pixels = N * H * W
+
+        bpps = {}
+        for name in output["likelihoods"].keys():
+            bpps[name] = torch.log(output["likelihoods"][name]).sum() / (-math.log(2) * num_pixels)
+
+        return bpps
+
 class TestPadding(object):
     def __init__(self, h, w, p=64):
         self.h = h

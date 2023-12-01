@@ -60,6 +60,8 @@ def test_epoch(epoch, dataloader, model, criterion):
     MS_SSIM2 = AverageMeter()
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
 
+    bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
+
     with torch.no_grad():
         for i, d in loop:
             d1, d2 = d[0], d[1]
@@ -78,7 +80,11 @@ def test_epoch(epoch, dataloader, model, criterion):
             MSE_Loss.update(out_criterion['mse_loss'])
             BPP_Loss.update(out_criterion['bpp_loss'])
 
-            if d2['modal'] == 'nir':
+            bpps = criterion.compute_bpp(out_net)
+            for k in bpps.keys():
+                bpp_dict[k].update(bpps[k])
+
+            if d1['modal'][0] == 'rgb':
                 x2 = torch.mean(x2, dim=1).unsqueeze(dim=1)
                 out_net['x2_hat'] = torch.mean(out_net['x2_hat'], dim=1).unsqueeze(dim=1)
             else:
@@ -105,5 +111,10 @@ def test_epoch(epoch, dataloader, model, criterion):
           f'\nMS-SSIM: {(MS_SSIM1.avg + MS_SSIM2.avg) / 2:.4f} |'
           f'\tMS-SSIM1 (dB): {MS_SSIM1.avg:.4f} |'
           f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} ')
+    
+    print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
+    for k in bpp_dict.keys():
+        print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end='\t')
+    print('\n')
 
     return Loss.avg
