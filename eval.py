@@ -3,7 +3,7 @@ import sys
 import torch
 from torch.utils.data import DataLoader
 from utils.tools import *
-from utils.epoch import test_epoch, train_epoch
+from utils.epoch import test_epoch, train_epoch, test_epoch_tb
 from datasets.image_mm import ImageFolder_MM
 from model.net import MMComressionModel
 import random
@@ -11,6 +11,8 @@ from collections import OrderedDict
 import argparse
 import time
 import compressai
+from torch.utils.tensorboard import SummaryWriter
+from pathlib import Path
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(
@@ -57,6 +59,12 @@ def parse_args(argv):
         help='Load checkpoint name'
     )
 
+    parser.add_argument(
+        '--visualize',
+        action="store_true",
+        help='visualize the compression results'
+    )
+
     args = parser.parse_args(argv)
     return args
 
@@ -85,8 +93,13 @@ def regular_test(args):
     else:
         print("test the init net")
         last_epoch = -1
-
-    val_loss = test_epoch(last_epoch, val_loader, net, criterion)
+    
+    if not args.visualize:
+        val_loss = test_epoch(last_epoch, val_loader, net, criterion)
+    else:
+        logdir = Path(args.load_checkpoint).parent / "visualize"
+        writer = SummaryWriter(log_dir=logdir.__str__())
+        val_loss = test_epoch_tb(last_epoch, val_loader, net, criterion, writer)
 
 def main(argv):
     args = parse_args(argv)
