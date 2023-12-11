@@ -56,6 +56,10 @@ class ImageFolder_MM(Dataset):
             input_list[i] = out_dict
         if self.split == 'train':
             input_list[0]['data'], input_list[1]['data'] = self.train_transforms(input_list[0]['data'], input_list[1]['data'])
+        elif self.split == 'val':
+            input_list[0]['data'], input_list[1]['data'] = transforms.CenterCrop(self.size)(input_list[0]['data']), transforms.CenterCrop(self.size)(input_list[1]['data'])
+        else:
+            input_list = input_list
 
         return input_list
 
