@@ -2,6 +2,7 @@ import os
 from PIL import Image
 from pathlib import Path
 from torch.utils.data import Dataset
+import torch.nn.functional as F
 import numpy as np
 from torchvision import transforms
 import random
@@ -30,11 +31,15 @@ class ImageFolder_MM(Dataset):
 
     def train_transforms(self, input1, input2):
         H, W = self.size[0], self.size[1]
-        x = random.randint(0, input1.shape[1] - H)
-        y = random.randint(0, input1.shape[2] - W)
+        if input1.shape[1] >= H and input1.shape[2] >= W:
+            x = random.randint(0, input1.shape[1] - H)
+            y = random.randint(0, input1.shape[2] - W)
+            output1 = input1[:, x:x + H, y:y + W]
+            output2 = input2[:, x:x + H, y:y + W]
+        else:
+            output1 = F.pad(input1, (0, W - input1.shape[2], 0, H - input1.shape[1]), mode='constant')
+            output2 = F.pad(input2, (0, W - input2.shape[2], 0, H - input2.shape[1]), mode='constant')
         flip = (random.random() > 0.5)
-        output1 = input1[:, x:x + H, y:y + W]
-        output2 = input2[:, x:x + H, y:y + W]
         if flip:
             output1 = transforms.functional.hflip(output1)
             output2 = transforms.functional.hflip(output2)
