@@ -163,16 +163,16 @@ class GMMPrediction(nn.Module):
         )
 
     def forward(self, params):
-        self.sigma = self.gmm_sigma(params)
-        self.means = self.gmm_means(params)
+        sigma = self.gmm_sigma(params)
+        means = self.gmm_means(params)
 
         temp = torch.reshape(self.gmm_weights(params),
                              (-1, self.K, self.M, params.shape[-2], params.shape[-1]))  # 方便后续reshape合并时同一个M的数据相邻成组
 
         temp = nn.functional.softmax(temp, dim=-4)  # 每个Mixture进行一次归一
-        self.weights = torch.reshape(temp, (-1, self.M * self.K, params.shape[-2], params.shape[-1]))
+        weights = torch.reshape(temp, (-1, self.M * self.K, params.shape[-2], params.shape[-1]))
 
-        return self.sigma, self.means, self.weights
+        return sigma, means, weights
 
 
 class GaussianEntropyParameters(nn.Module):
@@ -248,6 +248,18 @@ class MMComressionModel(CompressionModel):
         self.aft_igdn2 = GDN(in_channels=3, inverse=True)
         self.aft_conv2 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
 
+    @classmethod
+    def from_state_dict(cls, state_dict):
+        """Return a new model instance from `state_dict`."""
+        N = state_dict["g_a_1.g_a.0.conv1.weight"].size(0)
+        f_channels = state_dict["g_a_3.g_a.0.conv1.weight"].size(0)
+        net = cls(f_channels, N)
+        net.load_state_dict(state_dict)
+        return net
+
+    @property
+    def downsampling_factor(self) -> int:
+        return 2 ** (4 + 2)
 
     def forward(self, x1, x2):
         # f1 = self.fencoder(x1)  # fencoder 共享参数
@@ -317,6 +329,209 @@ class MMComressionModel(CompressionModel):
             }
         }
 
+    def compress(self, x1, x2):
+        # f1 = self.fencoder(x1)  # fencoder 共享参数
+        # f2 = self.fencoder(x2)
+        f1, f2 = x1, x2
+        _, _, fc = self.agnet(f1, f2)
+        fc_3 = self.pre_convu(fc)
+
+        f1u = self.pre_conv1(torch.cat([f1, fc_3], dim=1))
+        f2u = self.pre_conv2(torch.cat([f2, fc_3], dim=1))
+
+        y1 = self.g_a_1(f1u)
+        y2 = self.g_a_2(f2u)
+        y3 = self.g_a_3(fc)
+
+        z1 = self.h_a_1(y1)
+        z2 = self.h_a_2(y2)
+        z3 = self.h_a_3(y3)
+
+        z3_strings = self.entropy_bottleneck3.compress(z3)
+        z3_hat = self.entropy_bottleneck3.decompress(z3_strings, z3.size()[-2:])
+        params3 = self.h_s_3(z3_hat)
+
+        z1_strings = self.entropy_bottleneck1.compress(z1)
+        z1_hat = self.entropy_bottleneck1.decompress(z1_strings, z1.size()[-2:])
+        params1 = self.h_s_1(z1_hat)
+
+        z2_strings = self.entropy_bottleneck2.compress(z2)
+        z2_hat = self.entropy_bottleneck2.decompress(z2_strings, z2.size()[-2:])
+        params2 = self.h_s_2(z2_hat)
+
+        s = 4  # scaling factor between z and y
+        kernel_size = 5  # context prediction kernel size
+        padding = (kernel_size - 1) // 2
+
+        y_height = z3_hat.size(2) * s
+        y_width = z3_hat.size(3) * s
+
+        y1_hat = F.pad(y1, (padding, padding, padding, padding))
+        y2_hat = F.pad(y2, (padding, padding, padding, padding))
+        y3_hat = F.pad(y3, (padding, padding, padding, padding))
+
+        y1_strings, y2_strings, y3_strings = [], [], []
+        for i in range(y1.size(0)):
+            string3 = self._compress_ar(y3_hat[i:i+1], params3[i:i+1], y_height, y_width, kernel_size, padding)
+            string1 = self._compress_ar(y1_hat[i:i+1], params1[i:i+1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i:i+1], branch=1)
+            string2 = self._compress_ar(y2_hat[i:i+1], params2[i:i+1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i:i+1], branch=1)
+            y1_strings.append(string1)
+            y2_strings.append(string2)
+            y3_strings.append(string3)
+
+        return {"strings": [y1_strings, z1_strings, y2_strings, z2_strings, y3_strings, z3_strings], "shape": z1.size()[-2:]}
+
+    def _compress_ar(self, y_hat, params, height, width, kernel_size, padding, y3_hat=None, branch=3):
+        cdf = eval(f"self.gc{branch}.quantized_cdf.tolist()")
+        cdf_lengths = eval(f"self.gc{branch}.cdf_length.tolist()")
+        offsets = eval(f"self.gc{branch}.offset.tolist()")
+
+        encoder = BufferedRansEncoder()
+        symbols_list = []
+        indexes_list = []
+
+        # Warning, this is slow...
+        # TODO: profile the calls to the bindings...
+        masked_weight = eval(f"self.context_prediction{branch}.weight") * eval(f"self.context_prediction{branch}.mask")
+        for h in range(height):
+            for w in range(width):
+                y_crop = y_hat[:, :, h : h + kernel_size, w : w + kernel_size]
+                ctx_p = F.conv2d(
+                    y_crop,
+                    masked_weight,
+                    bias=eval(f"self.context_prediction{branch}.bias"),
+                )
+                # 1x1 conv for the entropy parameters prediction network, so
+                # we only keep the elements in the "center"
+                p = params[:, :, h : h + 1, w : w + 1]
+                if branch == 3:
+                    gaussian_params = self.param_prediction3(torch.cat((p, ctx_p), dim=1))
+                else:
+                    y3_crop = y3_hat[:, :, h + padding : h + padding + 1, w + padding : w + padding + 1]
+                    gaussian_params = eval(f"self.param_prediction{branch}")(torch.cat((p, ctx_p, y3_crop), dim=1))
+                gaussian_params = gaussian_params.squeeze(3).squeeze(2)
+                scales_hat, means_hat = gaussian_params.chunk(2, 1)
+
+                indexes = eval(f"self.gc{branch}").build_indexes(scales_hat)
+
+                y_crop = y_crop[:, :, padding, padding]
+                y_q = eval(f"self.gc{branch}").quantize(y_crop, "symbols", means_hat)
+                y_hat[:, :, h + padding, w + padding] = y_q + means_hat
+
+                symbols_list.extend(y_q.squeeze().tolist())
+                indexes_list.extend(indexes.squeeze().tolist())
+
+        encoder.encode_with_indexes(
+            symbols_list, indexes_list, cdf, cdf_lengths, offsets
+        )
+
+        string = encoder.flush()
+        return string
+
+    def decompress(self, strings, shape):
+        assert isinstance(strings, list) and len(strings) == 6
+        z3_hat = self.entropy_bottleneck3.decompress(strings[5], shape)
+        params3 = self.h_s_3(z3_hat)
+
+        z1_hat = self.entropy_bottleneck1.decompress(strings[1], shape)
+        params1 = self.h_s_1(z1_hat)
+
+        z2_hat = self.entropy_bottleneck2.decompress(strings[3], shape)
+        params2 = self.h_s_2(z2_hat)
+
+        s = 4  # scaling factor between z and y
+        kernel_size = 5  # context prediction kernel size
+        padding = (kernel_size - 1) // 2
+
+        y_height = z3_hat.size(2) * s
+        y_width = z3_hat.size(3) * s
+
+        y3_hat = torch.zeros(
+            (z3_hat.size(0), self.M, y_height + 2 * padding, y_width + 2 * padding),
+            device=z3_hat.device,
+        )
+
+        y1_hat = torch.zeros(
+            (z1_hat.size(0), self.M, y_height + 2 * padding, y_width + 2 * padding),
+            device=z1_hat.device,
+        )
+
+        y2_hat = torch.zeros(
+            (z2_hat.size(0), self.M, y_height + 2 * padding, y_width + 2 * padding),
+            device=z2_hat.device,
+        )
+
+        for i, y_string in enumerate(strings[4]):
+            self._decompress_ar(y_string, y3_hat[i : i + 1], params3[i : i + 1], y_height, y_width, kernel_size, padding)
+
+        for i, y_string in enumerate(strings[0]):
+            self._decompress_ar(y_string, y1_hat[i : i + 1], params1[i : i + 1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat, branch=1)
+
+        for i, y_string in enumerate(strings[2]):
+            self._decompress_ar(y_string, y2_hat[i : i + 1], params2[i : i + 1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat, branch=2)
+
+        y1_hat = F.pad(y1_hat, (-padding, -padding, -padding, -padding))
+        y2_hat = F.pad(y2_hat, (-padding, -padding, -padding, -padding))
+        y3_hat = F.pad(y3_hat, (-padding, -padding, -padding, -padding))
+
+        f1u_hat = self.g_s_1(y1_hat).clamp_(0, 1)
+        f2u_hat = self.g_s_2(y2_hat).clamp_(0, 1)
+        fc_hat = self.g_s_3(y3_hat).clamp_(0, 1)
+
+        f1u_hat = self.aft_igdn1(f1u_hat)
+        f1_hat = self.aft_conv1(torch.cat([f1u_hat, fc_hat], dim=1))
+        f2u_hat = self.aft_igdn2(f2u_hat)
+        f2_hat = self.aft_conv2(torch.cat([f2u_hat, fc_hat], dim=1))
+
+        # x1_hat = self.fdecoder(f1_hat)
+        # x2_hat = self.fdecoder(f2_hat)
+        x1_hat, x2_hat = f1_hat, f2_hat
+
+        return {
+            "x1_hat" : x1_hat,
+            "x2_hat" : x2_hat,
+        }
+
+
+    def _decompress_ar(self, y_string, y_hat, params, height, width, kernel_size, padding, y3_hat=None, branch=3):
+        cdf = eval(f"self.gc{branch}.quantized_cdf.tolist()")
+        cdf_lengths = eval(f"self.gc{branch}.cdf_length.tolist()")
+        offsets = eval(f"self.gc{branch}.offset.tolist()")
+
+        decoder = RansDecoder()
+        decoder.set_stream(y_string)
+
+        for h in range(height):
+            for w in range(width):
+                # only perform the 5x5 convolution on a cropped tensor
+                # centered in (h, w)
+                y_crop = y_hat[:, :, h : h + kernel_size, w : w + kernel_size]
+                ctx_p = F.conv2d(
+                    y_crop,
+                    eval(f"self.context_prediction{branch}.weight"),
+                    bias=eval(f"self.context_prediction{branch}.bias"),
+                )
+                # 1x1 conv for the entropy parameters prediction network, so
+                # we only keep the elements in the "center"
+                p = params[:, :, h : h + 1, w : w + 1]
+                if branch == 3:
+                    gaussian_params = self.param_prediction3(torch.cat((p, ctx_p), dim=1))
+                else:
+                    y3_crop = y3_hat[:, :, h + padding : h + padding + 1, w + padding : w + padding + 1]
+                    gaussian_params = eval(f"self.param_prediction{branch}")(torch.cat((p, ctx_p, y3_crop), dim=1))
+
+                scales_hat, means_hat = gaussian_params.chunk(2, 1)
+
+                indexes = eval(f"self.gc{branch}.build_indexes")(scales_hat)
+                rv = decoder.decode_stream(
+                    indexes.squeeze().tolist(), cdf, cdf_lengths, offsets
+                )
+                rv = torch.Tensor(rv).reshape(1, -1, 1, 1)
+                rv = eval(f"self.gc{branch}.dequantize")(rv, means_hat)
+
+                hp = h + padding
+                wp = w + padding
+                y_hat[:, :, hp : hp + 1, wp : wp + 1] = rv
 
 
 

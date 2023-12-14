@@ -3,7 +3,7 @@ import sys
 import torch
 from torch.utils.data import DataLoader
 from utils.tools import *
-from utils.epoch import test_epoch, train_epoch, test_epoch_tb
+from utils.epoch import test_epoch, train_epoch, test_epoch_tb, inference_epoch
 from datasets.image_mm import ImageFolder_MM
 from model.net import MMComressionModel
 import random
@@ -72,7 +72,7 @@ def regular_test(args):
     val_dataset = ImageFolder_MM(root=args.dataset, split='test', channels=3, modal_list=['rgb', 'nir'])
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
 
-    net = MMComressionModel(f_channels=64, N=192, M=192, K=5)
+    net = MMComressionModel(f_channels=64, N=192)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'
         device_ids = list(range(torch.cuda.device_count()))
@@ -94,12 +94,17 @@ def regular_test(args):
         print("test the init net")
         last_epoch = -1
     
-    if not args.visualize:
-        val_loss = test_epoch(last_epoch, val_loader, net, criterion)
-    else:
+    if args.visualize:
         logdir = Path(args.load_checkpoint).parent / "visualize"
         writer = SummaryWriter(log_dir=logdir.__str__())
         val_loss = test_epoch_tb(last_epoch, val_loader, net, criterion, writer)
+    elif args.entropy_estimation:
+        print("test by entropy estimation")
+        val_loss = test_epoch(last_epoch, val_loader, net, criterion)
+    else:
+        net.update(force=True)
+        print("update entropy models ok, start to test real codec")
+        inference_epoch(last_epoch, val_loader, net)    
 
 def main(argv):
     args = parse_args(argv)
