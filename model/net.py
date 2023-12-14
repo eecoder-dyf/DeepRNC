@@ -192,9 +192,10 @@ class GaussianEntropyParameters(nn.Module):
 
 
 class MMComressionModel(CompressionModel):
-    def __init__(self, f_channels=64, N=192, M=192, **kwargs):
+    def __init__(self, f_channels=64, N=192, **kwargs):
         super().__init__(**kwargs)
         self.N = int(N)
+        M = self.N
         self.M = int(M)
 
         self.agnet = AGNet(num_channels=3, num_filters=f_channels)
@@ -210,17 +211,17 @@ class MMComressionModel(CompressionModel):
             GDN(in_channels=3)
         )
 
-        self.g_a_1 = Encoder(in_channels=3, N=N, M=M)
-        self.g_a_2 = Encoder(in_channels=3, N=N, M=M)
-        self.g_a_3 = Encoder(in_channels=f_channels, N=N, M=M)
+        self.g_a_1 = Encoder(in_channels=3, N=N)
+        self.g_a_2 = Encoder(in_channels=3, N=N)
+        self.g_a_3 = Encoder(in_channels=f_channels, N=N)
 
         self.gc1 = GaussianConditional(None)
         self.gc2 = GaussianConditional(None)
         self.gc3 = GaussianConditional(None)
 
-        self.h_a_1 = HyperEncoder(N=N, M=M)
-        self.h_a_2 = HyperEncoder(N=N, M=M)
-        self.h_a_3 = HyperEncoder(N=N, M=M)
+        self.h_a_1 = HyperEncoder(N=N)
+        self.h_a_2 = HyperEncoder(N=N)
+        self.h_a_3 = HyperEncoder(N=N)
 
         self.entropy_bottleneck1 = EntropyBottleneck(N)
         self.entropy_bottleneck2 = EntropyBottleneck(N)
@@ -230,17 +231,17 @@ class MMComressionModel(CompressionModel):
         self.context_prediction2 = MaskedConv2d(M, 2 * M, kernel_size=5, padding=2, stride=1)
         self.context_prediction3 = MaskedConv2d(M, 2 * M, kernel_size=5, padding=2, stride=1)
 
-        self.h_s_1 = HyperDecoder(N=N, M=M)
-        self.h_s_2 = HyperDecoder(N=N, M=M)
-        self.h_s_3 = HyperDecoder(N=N, M=M)
+        self.h_s_1 = HyperDecoder(N=N)
+        self.h_s_2 = HyperDecoder(N=N)
+        self.h_s_3 = HyperDecoder(N=N)
 
-        self.param_prediction1 = GMMPrediction(M=M, K=K, time_M=5)
-        self.param_prediction2 = GMMPrediction(M=M, K=K, time_M=5)
-        self.param_prediction3 = GMMPrediction(M=M, K=K, time_M=4)
+        self.param_prediction1 = GaussianEntropyParameters(M=M, time_M=5)
+        self.param_prediction2 = GaussianEntropyParameters(M=M, time_M=5)
+        self.param_prediction3 = GaussianEntropyParameters(M=M, time_M=4)
 
-        self.g_s_1 = Decoder(out_channels=3, N=N, M=M)
-        self.g_s_2 = Decoder(out_channels=3, N=N, M=M)
-        self.g_s_3 = Decoder(out_channels=3, N=N, M=M)
+        self.g_s_1 = Decoder(out_channels=3, N=N)
+        self.g_s_2 = Decoder(out_channels=3, N=N)
+        self.g_s_3 = Decoder(out_channels=3, N=N)
 
         self.aft_igdn1 = GDN(in_channels=3, inverse=True)
         self.aft_conv1 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
@@ -268,27 +269,27 @@ class MMComressionModel(CompressionModel):
 
         z3_hat, z3_likelihoods = self.entropy_bottleneck3(z3)
         params3 = self.h_s_3(z3_hat)
-        y3_hat = self.gmm3.quantize(y3, "noise" if self.training else "dequantize")
+        y3_hat = self.gc3.quantize(y3, "noise" if self.training else "dequantize")
         ctx_params3 = self.context_prediction3(y3_hat)
-        gmm_params3 = self.param_prediction3(torch.cat([params3, ctx_params3], dim=1))
-        y3_hat, y3_likelihoods = self.gmm3(inputs=y3, scales=gmm_params3[0], means=gmm_params3[1],
-                                           weights=gmm_params3[2])
+        gc_params3 = self.param_prediction3(torch.cat([params3, ctx_params3], dim=1))
+        scales_hat3, means_hat3 = gc_params3.chunk(2, 1)
+        y3_hat, y3_likelihoods = self.gc3(y3, scales_hat3, means=means_hat3)
 
         z1_hat, z1_likelihoods = self.entropy_bottleneck1(z1)
         params1 = self.h_s_1(z1_hat)
-        y1_hat = self.gmm1.quantize(y1, "noise" if self.training else "dequantize")
+        y1_hat = self.gc1.quantize(y1, "noise" if self.training else "dequantize")
         ctx_params1 = self.context_prediction1(y1_hat)
-        gmm_params1 = self.param_prediction1(torch.cat([params1, ctx_params1, y3_hat], dim=1))
-        y1_hat, y1_likelihoods = self.gmm1(inputs=y1, scales=gmm_params1[0], means=gmm_params1[1],
-                                           weights=gmm_params1[2])
+        gc_params1 = self.param_prediction1(torch.cat([params1, ctx_params1, y3_hat], dim=1))
+        scales_hat1, means_hat1 = gc_params1.chunk(2, 1)
+        y1_hat, y1_likelihoods = self.gc1(y1, scales_hat1, means=means_hat1)
 
         z2_hat, z2_likelihoods = self.entropy_bottleneck2(z2)
         params2 = self.h_s_2(z2_hat)
-        y2_hat = self.gmm2.quantize(y2, "noise" if self.training else "dequantize")
+        y2_hat = self.gc2.quantize(y2, "noise" if self.training else "dequantize")
         ctx_params2 = self.context_prediction2(y2_hat)
-        gmm_params2 = self.param_prediction2(torch.cat([params2, ctx_params2, y3_hat], dim=1))
-        y2_hat, y2_likelihoods = self.gmm2(inputs=y2, scales=gmm_params2[0], means=gmm_params2[1],
-                                           weights=gmm_params2[2])
+        gc_params2 = self.param_prediction2(torch.cat([params2, ctx_params2, y3_hat], dim=1))
+        scales_hat2, means_hat2 = gc_params2.chunk(2, 1)
+        y2_hat, y2_likelihoods = self.gc2(y1, scales_hat2, means=means_hat2)
 
         f1u_hat = self.g_s_1(y1_hat)
         f2u_hat = self.g_s_2(y2_hat)
@@ -316,54 +317,6 @@ class MMComressionModel(CompressionModel):
             }
         }
 
-    # def comperss(self, x1, x2):
-    #     f1 = self.fencoder1(x1)  # fencoder 共享参数
-    #     f2 = self.fencoder2(x2)
-    #     _, _, fc = self.agnet(f1, f2)
-    #
-    #     f1u = self.pre_conv1(torch.cat([f1, fc], dim=1))
-    #     f2u = self.pre_conv2(torch.cat([f2, fc], dim=1))
-    #
-    #     y1 = self.g_a_1(f1u)
-    #     y2 = self.g_a_2(f2u)
-    #     y3 = self.g_a_3(fc)
-    #
-    #     z1 = self.h_a_1(y1)
-    #     z2 = self.h_a_2(y2)
-    #     z3 = self.h_a_3(y3)
-    #
-    #     z3_strings = self.entropy_bottleneck3.compress(z3)
-    #     z3_hat = self.entropy_bottleneck3.decompress(z3_strings, z3.shape[-2:])
-    #     params3 = self.h_s_3(z3_hat)
-    #
-    # def _compress_ar(self, y_hat, params, height, width, kernel_size, padding, b=3, y3_hat=None):
-    #     # 用b来挑选分支
-    #     cdf = eval(f"self.gmm{b}.quantized_cdf").tolist()
-    #     cdf_lengths = eval(f"self.gmm{b}.cdf_length").tolist()
-    #     offsets = eval(f"self.gmm{b}.offset").tolist()
-    #
-    #     encoder = BufferedRansEncoder()
-    #     symbols_list = []
-    #     indexes_list = []
-    #
-    #     masked_weight = eval(f"self.context_prediction{b}").weight * eval(f"self.context_prediction{b}").mask
-    #     for h in range(height):
-    #         for w in range(width):
-    #             y_crop = y_hat[:, :, h: h + kernel_size, w: w + kernel_size]
-    #             ctx_p = F.conv2d(
-    #                 y_crop,
-    #                 masked_weight,
-    #                 bias=eval(f"self.context_prediction{b}").bias,
-    #             )
-    #             p = params[:, :, h: h + 1, w: w + 1]
-    #             gmm_input = torch.cat([p, ctx_p], dim=1)
-    #             if y3_hat:
-    #                 y3_p = y3_hat[:, :, h: h + 1, w: w + 1]
-    #                 gmm_input = torch.cat([p, ctx_p, y3_p], dim=1)
-    #             gmm_params = eval(f"self.param_prediction{b}")(gmm_input)
-    #             gmm_params = gmm_params.squeeze(3).squeeze(2)
-    #             scales, means, weights = gmm_params[0], gmm_params[1], gmm_params[2]
-    #             pmf = None
 
 
 
