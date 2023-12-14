@@ -2,9 +2,17 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from compressai.layers import GDN, MaskedConv2d
+from compressai.layers import (
+    AttentionBlock,
+    ResidualBlock,
+    ResidualBlockUpsample,
+    ResidualBlockWithStride,
+    conv3x3,
+    subpel_conv3x3,
+)
 from compressai.models.utils import conv, deconv
 from compressai.models import CompressionModel
-from compressai.entropy_models import EntropyBottleneck
+from compressai.entropy_models import EntropyBottleneck, GaussianConditional
 from .entropy_models import GaussianMixtureConditional
 from compressai.ans import BufferedRansEncoder, RansDecoder
 from .myAGNet import AGNet
@@ -39,16 +47,18 @@ class FDecoder(nn.Module):
 
 class Encoder(nn.Module):
     # 注意，这里写代码把preconv放外面吧
-    def __init__(self, in_channels, N, M):
+    def __init__(self, in_channels, N):
         super().__init__()
         self.g_a = nn.Sequential(
-            conv(in_channels, N),
-            GDN(N),
-            conv(N, N),
-            GDN(N),
-            conv(N, N),
-            GDN(N),
-            conv(N, M),
+            ResidualBlockWithStride(in_channels, N, stride=2),
+            ResidualBlock(N, N),
+            ResidualBlockWithStride(N, N, stride=2),
+            AttentionBlock(N),
+            ResidualBlock(N, N),
+            ResidualBlockWithStride(N, N, stride=2),
+            ResidualBlock(N, N),
+            conv3x3(N, N, stride=2),
+            AttentionBlock(N),
         )
 
     def forward(self, f):
@@ -58,16 +68,19 @@ class Encoder(nn.Module):
 
 class Decoder(nn.Module):
     # 同样要记得在写最终网络时在后面加上concat和igdn、conv
-    def __init__(self, out_channels, N, M):
+    def __init__(self, out_channels, N):
         super().__init__()
         self.g_s = nn.Sequential(
-            deconv(M, N),
-            GDN(N, inverse=True),
-            deconv(N, N),
-            GDN(N, inverse=True),
-            deconv(N, N),
-            GDN(N, inverse=True),
-            deconv(N, out_channels),
+            AttentionBlock(N),
+            ResidualBlock(N, N),
+            ResidualBlockUpsample(N, N, 2),
+            ResidualBlock(N, N),
+            ResidualBlockUpsample(N, N, 2),
+            AttentionBlock(N),
+            ResidualBlock(N, N),
+            ResidualBlockUpsample(N, N, 2),
+            ResidualBlock(N, N),
+            subpel_conv3x3(N, out_channels, 2),
         )
 
     def forward(self, y_hat):
@@ -76,15 +89,19 @@ class Decoder(nn.Module):
 
 
 class HyperEncoder(nn.Module):
-    # based on mbt2018-mean
-    def __init__(self, N, M):
+    # based on cheng2020-attn
+    def __init__(self, N):
         super().__init__()
         self.h_a = nn.Sequential(
-            conv(M, N, stride=1, kernel_size=3),
+            conv3x3(N, N),
             nn.LeakyReLU(inplace=True),
-            conv(N, N, stride=2, kernel_size=5),
+            conv3x3(N, N),
             nn.LeakyReLU(inplace=True),
-            conv(N, N, stride=2, kernel_size=5),
+            conv3x3(N, N, stride=2),
+            nn.LeakyReLU(inplace=True),
+            conv3x3(N, N),
+            nn.LeakyReLU(inplace=True),
+            conv3x3(N, N, stride=2),
         )
 
     def forward(self, y):
@@ -93,14 +110,18 @@ class HyperEncoder(nn.Module):
 
 
 class HyperDecoder(nn.Module):
-    def __init__(self, N, M):
+    def __init__(self, N):
         super().__init__()
         self.h_s = nn.Sequential(
-            deconv(N, M),
+            conv3x3(N, N),
             nn.LeakyReLU(inplace=True),
-            deconv(M, M * 3 // 2),
+            subpel_conv3x3(N, N, 2),
             nn.LeakyReLU(inplace=True),
-            conv(M * 3 // 2, M * 2, stride=1, kernel_size=3),
+            conv3x3(N, N * 3 // 2),
+            nn.LeakyReLU(inplace=True),
+            subpel_conv3x3(N * 3 // 2, N * 3 // 2, 2),
+            nn.LeakyReLU(inplace=True),
+            conv3x3(N * 3 // 2, N * 2),
         )
 
     def forward(self, z_hat):
@@ -154,12 +175,27 @@ class GMMPrediction(nn.Module):
         return self.sigma, self.means, self.weights
 
 
+class GaussianEntropyParameters(nn.Module):
+    def __init__(self, M, time_M=4):
+        super().__init__()
+        self.entropy_parameters = nn.Sequential(
+            nn.Conv2d(M * time_M, M * 10 // 3, 1),
+            nn.LeakyReLU(inplace=True),
+            nn.Conv2d(M * 10 // 3, M * 8 // 3, 1),
+            nn.LeakyReLU(inplace=True),
+            nn.Conv2d(M * 8 // 3, M * 6 // 3, 1),
+        )
+
+    def forward(self, params):
+        return self.entropy_parameters(params)
+
+
+
 class MMComressionModel(CompressionModel):
-    def __init__(self, f_channels=64, N=192, M=192, K=5, **kwargs):
+    def __init__(self, f_channels=64, N=192, M=192, **kwargs):
         super().__init__(**kwargs)
         self.N = int(N)
         self.M = int(M)
-        self.K = int(K)
         self.fencoder = FEncoder(in_channels=3, num_channels=f_channels)
 
         self.agnet = AGNet(num_channels=f_channels)
@@ -177,9 +213,9 @@ class MMComressionModel(CompressionModel):
         self.g_a_2 = Encoder(in_channels=f_channels, N=N, M=M)
         self.g_a_3 = Encoder(in_channels=f_channels, N=N, M=M)
 
-        self.gmm1 = GaussianMixtureConditional(K=K, scale_table=None)
-        self.gmm2 = GaussianMixtureConditional(K=K, scale_table=None)
-        self.gmm3 = GaussianMixtureConditional(K=K, scale_table=None)
+        self.gc1 = GaussianConditional(None)
+        self.gc2 = GaussianConditional(None)
+        self.gc3 = GaussianConditional(None)
 
         self.h_a_1 = HyperEncoder(N=N, M=M)
         self.h_a_2 = HyperEncoder(N=N, M=M)
