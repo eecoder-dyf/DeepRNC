@@ -18,7 +18,12 @@ def main(argv):
         random.seed(args.seed)
     if args.save:
         os.makedirs(args.exp_name, exist_ok=True)
-        os.system(f"cp -r ./model {args.exp_name}")
+        try:
+            backup_git_repository('.', args.exp_name)
+            print("backup git repository ok")
+        except Exception as e:
+            print("No git repository found. Try to backup model folder.")
+            os.system(f"cp -r ./model {args.exp_name}")
 
     train_dataset = ImageFolder_MM(root=args.dataset, split='train', size=args.patch_size, channels=3,
                                    modal_list=['rgb', 'nir'])
@@ -48,8 +53,8 @@ def main(argv):
         agnet_ckpt = torch.load(args.agnet, map_location=device)
         agnet_statedict = OrderedDict()
         for key in agnet_ckpt['model']:
-            if key.startswith("module.agnet."):
-                k = key.replace("module.agnet.", "")
+            if key.startswith("module."):
+                k = key.replace("module.", "")
                 agnet_statedict[k] = agnet_ckpt['model'][key]
         net.agnet.load_state_dict(agnet_statedict)
         print("load agnet ok")

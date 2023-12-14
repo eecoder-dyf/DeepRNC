@@ -10,6 +10,7 @@ import torch.nn as nn
 import math
 from compressai.utils.eval_model.__main__ import psnr
 from compressai.optimizers import net_aux_optimizer
+import subprocess
 
 class AverageMeter:
     """Compute running average."""
@@ -109,5 +110,15 @@ def cal_psnr(input, target):
     mse = nn.functional.mse_loss(input, target)
     return 10 * math.log10(1/mse)
 
+def backup_git_repository(repository_path, output_path): # 用于备份代码
+    # 确保输出目录存在
+    os.makedirs(output_path, exist_ok=True)
 
+    # 获取当前分支的名称
+    current_branch = subprocess.check_output(['git', '-C', repository_path, 'rev-parse', '--abbrev-ref', 'HEAD']).strip().decode('utf-8')
 
+    # 创建压缩归档文件（.zip 格式），包含所有被跟踪的文件
+    archive_filename = os.path.join(output_path, f'{current_branch}_backup.zip')
+    subprocess.run(['git', '-C', repository_path, 'archive', '--format=zip', '--output', archive_filename, 'HEAD'])
+
+    print(f'Backup created at: {archive_filename}')
