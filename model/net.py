@@ -213,7 +213,7 @@ class MMComressionModel(CompressionModel):
 
         self.g_a_1 = Encoder(in_channels=3, N=N)
         self.g_a_2 = Encoder(in_channels=3, N=N)
-        self.g_a_3 = Encoder(in_channels=f_channels, N=N)
+        self.g_a_3 = Encoder(in_channels=3, N=N)
 
         self.gc1 = GaussianConditional(None)
         self.gc2 = GaussianConditional(None)
@@ -273,7 +273,7 @@ class MMComressionModel(CompressionModel):
 
         y1 = self.g_a_1(f1u)
         y2 = self.g_a_2(f2u)
-        y3 = self.g_a_3(fc)
+        y3 = self.g_a_3(fc_3)
 
         z1 = self.h_a_1(y1)
         z2 = self.h_a_2(y2)
