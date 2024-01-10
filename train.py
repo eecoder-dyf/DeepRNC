@@ -63,11 +63,19 @@ def main(argv):
         print("Loading", checkpoint)
         checkpoint = torch.load(checkpoint, map_location=device)
         last_epoch = checkpoint["epoch"]
-        net.load_state_dict(checkpoint["state_dict"])
-        if not args.no_optim:
-            optimizer.load_state_dict(checkpoint["optimizer"])
-            aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
-        # lr_scheduler.load_state_dict(checkpoint["lr_scheduler"])
+        try:
+            net.load_state_dict(checkpoint["state_dict"])
+            if not args.no_optim:
+                optimizer.load_state_dict(checkpoint["optimizer"])
+                aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
+                # lr_scheduler.load_state_dict(checkpoint["lr_scheduler"])
+            print("load full checkpoint ok")
+        except RuntimeError as e:
+            # print(f'[Warning] Ignoring {e}')
+            print("load full checkpoint failed, try to load partially")
+            net, pretrained_dict = load_checkpoint_partially(net, checkpoint["state_dict"])
+            pretrained_dict_keys = list(pretrained_dict.keys())
+            print("load checkpoint partially ok, load keys:", pretrained_dict_keys)
     else:
         print("train from none")
         last_epoch = -1

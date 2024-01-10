@@ -125,7 +125,7 @@ def backup_git_repository(repository_path, output_path): # 用于备份代码
 
 def load_checkpoint_partially(net, state_dict):
     net_state_dict = net.state_dict()
-    pretrained_dict = {k: v for k, v in state_dict.items() if k in net_state_dict}
+    pretrained_dict = {k: v for k, v in state_dict.items() if k in net_state_dict and v.size() == net_state_dict[k].size()}
     net_state_dict.update(pretrained_dict)
     net.load_state_dict(net_state_dict)
     return net, pretrained_dict
