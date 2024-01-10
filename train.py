@@ -33,7 +33,7 @@ def main(argv):
                               pin_memory=True)
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=args.num_workers, shuffle=True, pin_memory=True)
 
-    net = MMComressionModel(f_channels=64, N=192)
+    net = MMComressionModel(f_channels=3, N=192)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'
         device_ids = list(range(torch.cuda.device_count()))

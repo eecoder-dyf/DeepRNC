@@ -192,7 +192,7 @@ class GaussianEntropyParameters(nn.Module):
 
 
 class MMComressionModel(CompressionModel):
-    def __init__(self, f_channels=64, N=192, **kwargs):
+    def __init__(self, f_channels=3, N=192, **kwargs):
         super().__init__(**kwargs)
         self.N = int(N)
         M = self.N
