@@ -72,7 +72,7 @@ def regular_test(args):
     val_dataset = ImageFolder_MM(root=args.dataset, split='test', channels=3, modal_list=['rgb', 'nir'])
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
 
-    net = MMComressionModel(f_channels=64, N=192)
+    net = MMComressionModel(f_channels=3, N=192)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'
         device_ids = list(range(torch.cuda.device_count()))
