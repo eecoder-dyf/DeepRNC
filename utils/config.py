@@ -105,6 +105,12 @@ def parse_args(argv):
     )
 
     parser.add_argument(
+        '--pretrained',
+        type=str,
+        help='Load pretrained checkpoint name'
+    )
+
+    parser.add_argument(
         '--save-checkpoint',
         type=str,
         default='checkpoint_best_loss.pth.tar',

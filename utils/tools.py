@@ -142,3 +142,20 @@ def compute_param_and_flops(net):
     print(f"FLOPs: {flops}, Parameters: {params}, input_size: {input1.size()}")
     del net1, input1, input2
     return flops, params
+
+def load_pretrained_ckpt(net, modelname, metric='mse', quality=6):
+    from compressai.utils.eval_model.__main__ import load_pretrained
+    pretrained_class = load_pretrained(modelname, metric=metric, quality=quality)
+    net.g_a_1.g_a.load_state_dict(pretrained_class.g_a.state_dict(), strict=True)  
+    net.g_a_2.g_a.load_state_dict(pretrained_class.g_a.state_dict(), strict=True)
+    net.g_a_3.g_a.load_state_dict(pretrained_class.g_a.state_dict(), strict=True)
+    net.g_s_1.g_s.load_state_dict(pretrained_class.g_s.state_dict(), strict=True)
+    net.g_s_2.g_s.load_state_dict(pretrained_class.g_s.state_dict(), strict=True)
+    net.g_s_3.g_s.load_state_dict(pretrained_class.g_s.state_dict(), strict=True)
+    net.h_a_1.h_a.load_state_dict(pretrained_class.h_a.state_dict(), strict=True)
+    net.h_a_2.h_a.load_state_dict(pretrained_class.h_a.state_dict(), strict=True)
+    net.h_a_3.h_a.load_state_dict(pretrained_class.h_a.state_dict(), strict=True)
+    net.h_s_1.h_s.load_state_dict(pretrained_class.h_s.state_dict(), strict=True) 
+    net.h_s_2.h_s.load_state_dict(pretrained_class.h_s.state_dict(), strict=True)
+    net.h_s_3.h_s.load_state_dict(pretrained_class.h_s.state_dict(), strict=True)
+    return net

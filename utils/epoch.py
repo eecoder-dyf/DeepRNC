@@ -113,9 +113,9 @@ def test_epoch(epoch, dataloader, model, criterion):
           f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} ')
     
     print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
-    for k in bpp_dict.keys():
-        print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end='\t')
-    print('\n')
+    for i, k in enumerate(bpp_dict.keys()):
+        end = '\t' if i < len(bpp_dict) - 1 else '\n'
+        print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end=end)
 
     return Loss.avg
 

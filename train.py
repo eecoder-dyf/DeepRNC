@@ -76,6 +76,10 @@ def main(argv):
             net, pretrained_dict = load_checkpoint_partially(net, checkpoint["state_dict"])
             pretrained_dict_keys = list(pretrained_dict.keys())
             print("load checkpoint partially ok, load keys:", pretrained_dict_keys)
+    elif args.pretrained:
+        net = load_pretrained_ckpt(net, args.pretrained)
+        print("Loading pretrained ok", args.pretrained)
+        last_epoch = -1
     else:
         print("train from none")
         last_epoch = -1
@@ -100,6 +104,7 @@ def main(argv):
         best_loss = min(val_loss, best_loss)
         print(f'is_best: {is_best:}')
         if args.save:
+            print("saveing checkpoint to ", save_checkpoint_name)
             save_checkpoint(
                 {
                     'epoch': epoch,
@@ -109,6 +114,7 @@ def main(argv):
                     "aux_optimizer": aux_optimizer.state_dict(),
                     # "lr_scheduler": lr_scheduler.state_dict(),
                 }, is_best, filename=save_checkpoint_name)  # 改成了True,每个都保存，注意改回来
+        print('\n')
 
 
 if __name__ == "__main__":
