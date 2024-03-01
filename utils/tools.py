@@ -158,4 +158,14 @@ def load_pretrained_ckpt(net, modelname, metric='mse', quality=6):
     net.h_s_1.h_s.load_state_dict(pretrained_class.h_s.state_dict(), strict=True) 
     net.h_s_2.h_s.load_state_dict(pretrained_class.h_s.state_dict(), strict=True)
     net.h_s_3.h_s.load_state_dict(pretrained_class.h_s.state_dict(), strict=True)
+    del pretrained_class
     return net
+
+def remove_module_dict(state_dict):
+    from collections import OrderedDict
+    new_state_dict = OrderedDict()
+    for key, value in state_dict.items():
+        if key.startswith("module."):
+            k = key.replace("module.", "")
+            new_state_dict[k] = value
+    return new_state_dict
