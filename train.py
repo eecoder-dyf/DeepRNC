@@ -63,8 +63,9 @@ def main(argv):
         print("Loading", checkpoint)
         checkpoint = torch.load(checkpoint, map_location=device)
         last_epoch = checkpoint["epoch"]
+        checkpoint["state_dict"] = remove_module_dict(checkpoint["state_dict"])
         try:
-            net.load_state_dict(checkpoint["state_dict"])
+            net.module.load_state_dict(checkpoint["state_dict"])
             if not args.no_optim:
                 optimizer.load_state_dict(checkpoint["optimizer"])
                 aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
@@ -108,7 +109,7 @@ def main(argv):
             save_checkpoint(
                 {
                     'epoch': epoch,
-                    'state_dict': net.state_dict(),
+                    'state_dict': net.module.state_dict(),
                     'loss': val_loss,
                     'optimizer': optimizer.state_dict(),
                     "aux_optimizer": aux_optimizer.state_dict(),

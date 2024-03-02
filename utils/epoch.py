@@ -92,9 +92,7 @@ def train_fsdp_epoch(epoch, dataloader, model, criterion, optimizer, aux_optimiz
             loop.set_description(f"Epoch {epoch}")
             loop.set_postfix(disp_dict)
 
-    ddp_loss = torch.zeros(2).to(rank)
-    ddp_loss[0], ddp_loss[1] = Loss.sum, Loss.count
-    dist.all_reduce(Loss.sum, op=dist.ReduceOp.SUM)
+    Loss.reduce_tensor(rank)
     return Loss.avg
     
 
@@ -220,6 +218,14 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
 
             if rank == 0:
                 loop.set_description(f"Epoch {epoch}")
+
+    # Loss.reduce_tensor(rank)
+    # MSE_Loss.reduce_tensor(rank)
+    # BPP_Loss.reduce_tensor(rank)
+    # PSNR1.reduce_tensor(rank)
+    # PSNR2.reduce_tensor(rank)
+    # MS_SSIM1.reduce_tensor(rank)
+    # MS_SSIM2.reduce_tensor(rank)
     if rank == 0:
         print(f'Test epoch {epoch}:'
             f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'

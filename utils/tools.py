@@ -11,6 +11,7 @@ import math
 from compressai.utils.eval_model.__main__ import psnr
 from compressai.optimizers import net_aux_optimizer
 import subprocess
+import torch.distributed as dist
 
 class AverageMeter:
     """Compute running average."""
@@ -24,6 +25,14 @@ class AverageMeter:
         self.val = val
         self.sum += val * n
         self.count += n
+        self.avg = self.sum / self.count
+
+    def reduce_tensor(self, rank):
+        if not torch.is_tensor(self.sum):
+            self.sum = torch.tensor(self.sum).to(rank)
+        self.count = torch.tensor(self.count).to(rank)
+        dist.all_reduce(self.count, op=dist.ReduceOp.SUM)
+        dist.all_reduce(self.sum, op=dist.ReduceOp.SUM)
         self.avg = self.sum / self.count
 
 
@@ -124,10 +133,10 @@ def backup_git_repository(repository_path, output_path): # 用于备份代码
     print(f'Backup created at: {archive_filename}')
 
 def load_checkpoint_partially(net, state_dict):
-    net_state_dict = net.state_dict()
+    net_state_dict = net.module.state_dict()
     pretrained_dict = {k: v for k, v in state_dict.items() if k in net_state_dict and v.size() == net_state_dict[k].size()}
     net_state_dict.update(pretrained_dict)
-    net.load_state_dict(net_state_dict)
+    net.module.load_state_dict(net_state_dict)
     return net, pretrained_dict
 
 def compute_param_and_flops(net):
@@ -167,5 +176,7 @@ def remove_module_dict(state_dict):
     for key, value in state_dict.items():
         if key.startswith("module."):
             k = key.replace("module.", "")
-            new_state_dict[k] = value
+        else:
+            k = key
+        new_state_dict[k] = state_dict[key]
     return new_state_dict

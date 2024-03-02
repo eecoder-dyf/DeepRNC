@@ -89,8 +89,9 @@ def regular_test(args):
     if os.path.exists(checkpoint):
         print("Loading", checkpoint)
         checkpoint = torch.load(checkpoint, map_location=device)
+        checkpoint["state_dict"] = remove_module_dict(checkpoint["state_dict"])
         last_epoch = checkpoint["epoch"]
-        net.load_state_dict(checkpoint["state_dict"])
+        net.module.load_state_dict(checkpoint["state_dict"])
     else:
         print("test the init net")
         last_epoch = -1

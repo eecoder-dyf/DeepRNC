@@ -65,7 +65,7 @@ def main(rank, world_size, args):
     val_loader = DataLoader(val_dataset, sampler=val_sampler, batch_size=1, num_workers=args.num_workers, pin_memory=True)
 
     
-    my_auto_wrap_policy = functools.partial(size_based_auto_wrap_policy, min_num_params=1000)
+    # my_auto_wrap_policy = functools.partial(size_based_auto_wrap_policy, min_num_params=1000)
     torch.cuda.set_device(rank)
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
@@ -83,31 +83,36 @@ def main(rank, world_size, args):
         net.agnet.load_state_dict(agnet_statedict)
         print("load agnet ok")
 
-    if os.path.exists(checkpoint):
-        print("Loading", checkpoint)
-        checkpoint = torch.load(checkpoint)
-        last_epoch = checkpoint["epoch"]
-        checkpoint["state_dict"] = remove_module_dict(checkpoint["state_dict"])
-        try:
-            net.load_state_dict(checkpoint["state_dict"])
-            if not args.no_optim:
-                optimizer.load_state_dict(checkpoint["optimizer"])
-                aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
-                # lr_scheduler.load_state_dict(checkpoint["lr_scheduler"])
-            print("load full checkpoint ok")
-        except RuntimeError as e:
-            # print(f'[Warning] Ignoring {e}')
-            print("load full checkpoint failed, try to load partially")
-            net, pretrained_dict = load_checkpoint_partially(net, checkpoint["state_dict"])
-            pretrained_dict_keys = list(pretrained_dict.keys())
-            print("load checkpoint partially ok, load keys:", pretrained_dict_keys)
-    elif args.pretrained:
-        net = load_pretrained_ckpt(net, args.pretrained)
-        print("Loading pretrained ok", args.pretrained)
-        last_epoch = -1
-    else:
-        print("train from none")
-        last_epoch = -1
+    last_epoch = -1
+    if rank == 0:
+        if os.path.exists(checkpoint):
+            print("Loading", checkpoint)
+            checkpoint = torch.load(checkpoint)
+            last_epoch = checkpoint["epoch"]
+            checkpoint["state_dict"] = remove_module_dict(checkpoint["state_dict"])
+            try:
+                net.load_state_dict(checkpoint["state_dict"])
+                if not args.no_optim:
+                    optimizer.load_state_dict(checkpoint["optimizer"])
+                    aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
+                    # lr_scheduler.load_state_dict(checkpoint["lr_scheduler"])
+                print("load full checkpoint ok")
+            except RuntimeError as e:
+                # print(f'[Warning] Ignoring {e}')
+                print("load full checkpoint failed, try to load partially")
+                net, pretrained_dict = load_checkpoint_partially(net, checkpoint["state_dict"])
+                pretrained_dict_keys = list(pretrained_dict.keys())
+                print("load checkpoint partially ok, load keys:", pretrained_dict_keys)
+        elif args.pretrained:
+            net = load_pretrained_ckpt(net, args.pretrained)
+            print("Loading pretrained ok", args.pretrained)
+        else:
+            print("train from none")
+
+    last_epoch = torch.tensor(last_epoch, dtype=torch.int32, device=rank)
+    dist.all_reduce(last_epoch, op=dist.ReduceOp.MAX)
+    last_epoch = last_epoch.item()
+    
 
     # net = FSDP(net, auto_wrap_policy=my_auto_wrap_policy)
     net = DDP(net, find_unused_parameters=True)
@@ -122,16 +127,16 @@ def main(rank, world_size, args):
     best_loss = min(val_loss, best_loss)
 
     for epoch in range(last_epoch + 1, args.epochs + 1 + last_epoch):
-        print(f"Learning rate: {optimizer.param_groups[0]['lr']}")
+        if rank == 0: print(f"Learning rate: {optimizer.param_groups[0]['lr']}")
         train_loss = train_fsdp_epoch(epoch, train_loader, net, criterion, optimizer, aux_optimizer, rank, world_size, train_sampler)
         val_loss = test_fsdp_epoch(epoch, val_loader, net, criterion, rank)
         # lr_scheduler.step(val_loss)
-        if args.save:
+        if args.save and rank == 0:
             writer.add_scalar('train_loss', train_loss, global_step=epoch, walltime=None)
             writer.add_scalar('val_loss', val_loss, global_step=epoch, walltime=None)
         is_best = val_loss < best_loss
         best_loss = min(val_loss, best_loss)
-        print(f'is_best: {is_best:}')
+        if rank == 0: print(f'is_best: {is_best:}')
         if args.save:
             dist.barrier()
             if rank == 0:
