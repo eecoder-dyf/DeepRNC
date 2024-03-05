@@ -37,10 +37,10 @@ def train_epoch(epoch, dataloader, model, criterion, optimizer, aux_optimizer=No
         aux_loss.backward()
         aux_optimizer.step()
 
-        Loss.update(out_criterion['loss'])
-        AUX_Loss.update(aux_loss)
-        MSE_Loss.update(out_criterion['mse_loss'])
-        BPP_Loss.update(out_criterion['bpp_loss'])
+        Loss.update(out_criterion['loss'].item())
+        AUX_Loss.update(aux_loss.item())
+        MSE_Loss.update(out_criterion['mse_loss'].item())
+        BPP_Loss.update(out_criterion['bpp_loss'].item())
         disp_dict = {
             'loss': f'{Loss.avg:.3f}',
             'bpp': f'{BPP_Loss.avg:.3f}',
@@ -77,10 +77,10 @@ def train_fsdp_epoch(epoch, dataloader, model, criterion, optimizer, aux_optimiz
         aux_loss.backward()
         aux_optimizer.step()
 
-        Loss.update(out_criterion['loss'])
-        AUX_Loss.update(aux_loss)
-        MSE_Loss.update(out_criterion['mse_loss'])
-        BPP_Loss.update(out_criterion['bpp_loss'])
+        Loss.update(out_criterion['loss'].item())
+        AUX_Loss.update(aux_loss.item())
+        MSE_Loss.update(out_criterion['mse_loss'].item())
+        BPP_Loss.update(out_criterion['bpp_loss'].item())
 
         if rank == 0:
             disp_dict = {
@@ -124,9 +124,9 @@ def test_epoch(epoch, dataloader, model, criterion):
 
             out_criterion = criterion(out_net, x1, x2)
 
-            Loss.update(out_criterion['loss'])
-            MSE_Loss.update(out_criterion['mse_loss'])
-            BPP_Loss.update(out_criterion['bpp_loss'])
+            Loss.update(out_criterion['loss'].item())
+            MSE_Loss.update(out_criterion['mse_loss'].item())
+            BPP_Loss.update(out_criterion['bpp_loss'].item())
 
             bpps = criterion.compute_bpp(out_net)
             for k in bpps.keys():
@@ -194,13 +194,13 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
 
             out_criterion = criterion(out_net, x1, x2)
 
-            Loss.update(out_criterion['loss'])
-            MSE_Loss.update(out_criterion['mse_loss'])
-            BPP_Loss.update(out_criterion['bpp_loss'])
+            Loss.update(out_criterion['loss'].item())
+            MSE_Loss.update(out_criterion['mse_loss'].item())
+            BPP_Loss.update(out_criterion['bpp_loss'].item())
 
             bpps = criterion.compute_bpp(out_net)
             for k in bpps.keys():
-                bpp_dict[k].update(bpps[k])
+                bpp_dict[k].update(bpps[k].item())
 
             if d1['modal'][0] == 'rgb':
                 x2 = torch.mean(x2, dim=1).unsqueeze(dim=1)
@@ -219,13 +219,15 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
             if rank == 0:
                 loop.set_description(f"Epoch {epoch}")
 
-    # Loss.reduce_tensor(rank)
-    # MSE_Loss.reduce_tensor(rank)
-    # BPP_Loss.reduce_tensor(rank)
-    # PSNR1.reduce_tensor(rank)
-    # PSNR2.reduce_tensor(rank)
-    # MS_SSIM1.reduce_tensor(rank)
-    # MS_SSIM2.reduce_tensor(rank)
+    Loss.reduce_tensor(rank)
+    MSE_Loss.reduce_tensor(rank)
+    BPP_Loss.reduce_tensor(rank)
+    PSNR1.reduce_tensor(rank)
+    PSNR2.reduce_tensor(rank)
+    MS_SSIM1.reduce_tensor(rank)
+    MS_SSIM2.reduce_tensor(rank)
+    for k in bpp_dict.keys():
+        bpp_dict[k].reduce_tensor(rank)
     if rank == 0:
         print(f'Test epoch {epoch}:'
             f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'
