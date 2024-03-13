@@ -88,15 +88,17 @@ def main(rank, world_size, args):
         if os.path.exists(checkpoint):
             print("Loading", checkpoint)
             checkpoint = torch.load(checkpoint)
-            last_epoch = checkpoint["epoch"]
             checkpoint["state_dict"] = remove_module_dict(checkpoint["state_dict"])
             try:
                 net.load_state_dict(checkpoint["state_dict"])
                 if not args.no_optim:
                     optimizer.load_state_dict(checkpoint["optimizer"])
+                    optimizer.param_groups[0]['lr'] = args.learning_rate
                     aux_optimizer.load_state_dict(checkpoint["aux_optimizer"])
+                    aux_optimizer.param_groups[0]['lr'] = args.aux_learning_rate
                     # lr_scheduler.load_state_dict(checkpoint["lr_scheduler"])
                 print("load full checkpoint ok")
+                last_epoch = checkpoint["epoch"]
             except RuntimeError as e:
                 # print(f'[Warning] Ignoring {e}')
                 print("load full checkpoint failed, try to load partially")
