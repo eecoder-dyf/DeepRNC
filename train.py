@@ -44,6 +44,10 @@ def main(argv):
         device = 'cpu'
 
     optimizer, aux_optimizer = configure_optimizers(net, args)
+    for params in net.agnet.parameters():
+        params.requires_grad = False
+    optimizer.param_groups.clear()
+    optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
     # lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min")
     criterion = RateDistortionLoss_MM(lmbda=args.lmbda)
     save_checkpoint_name = os.path.join(args.exp_name, f'lambda_{args.lmbda}', args.save_checkpoint)
