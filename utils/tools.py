@@ -12,6 +12,8 @@ from compressai.utils.eval_model.__main__ import psnr
 from compressai.optimizers import net_aux_optimizer
 import subprocess
 import torch.distributed as dist
+from pathlib import Path
+from torchvision.utils import save_image
 
 class AverageMeter:
     """Compute running average."""
@@ -180,3 +182,12 @@ def remove_module_dict(state_dict):
             k = key
         new_state_dict[k] = state_dict[key]
     return new_state_dict
+
+def save_picture(tensor, source_path, target_path):
+    source_path = Path(source_path)
+    name = source_path.name
+    modality = source_path.parent.name
+    target_path = Path(target_path) / modality
+    target_path.mkdir(parents=True, exist_ok=True)
+    save_name = (target_path / name).with_suffix('.png')
+    save_image(tensor.squeeze(dim=0), save_name)

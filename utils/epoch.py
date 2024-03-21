@@ -249,7 +249,7 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
     return Loss.avg
 
 
-def test_epoch_tb(epoch, dataloader, model, criterion, writer):
+def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
     device = next(model.parameters()).device
     model.eval()
     Loss = AverageMeter()
@@ -263,6 +263,9 @@ def test_epoch_tb(epoch, dataloader, model, criterion, writer):
 
     bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
 
+    if writer:
+        from torch.utils.tensorboard import SummaryWriter
+        writer = SummaryWriter(log_dir=logdir.__str__())
     with torch.no_grad():
         for i, d in loop:
             d1, d2 = d[0], d[1]
@@ -274,11 +277,13 @@ def test_epoch_tb(epoch, dataloader, model, criterion, writer):
             x1_pad, x2_pad = Pad.padding(x1), Pad.padding(x2)
             out_net = model(x1_pad, x2_pad)
             out_net['x1_hat'], out_net['x2_hat'] = Pad.repadding(out_net['x1_hat']), Pad.repadding(out_net['x2_hat'])
-            out_fc = model.fc_3 # 在模型forward中添加self.fc_3 = fc_3
-            out_fc = Pad.repadding(out_fc)
-            name = d1['file'][0].split('/')[-1]
-            disp = torch.cat([x1, x2, out_fc, out_net['x1_hat'], out_net['x2_hat']], dim=0)
-            writer.add_images(name, disp, epoch)
+            # out_fc = model.fc_3 # 在模型forward中添加self.fc_3 = fc_3
+            # out_fc = Pad.repadding(out_fc)
+            # name = d1['file'][0].split('/')[-1]
+            # disp = torch.cat([x1, x2, out_fc, out_net['x1_hat'], out_net['x2_hat']], dim=0)
+            # writer.add_images(name, disp, epoch)
+            save_picture(out_net['x1_hat'], d1['file'][0], logdir)
+            save_picture(out_net['x2_hat'], d2['file'][0], logdir)
             out_criterion = criterion(out_net, x1, x2)
 
             Loss.update(out_criterion['loss'])

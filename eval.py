@@ -3,7 +3,7 @@ import sys
 import torch
 from torch.utils.data import DataLoader
 from utils.tools import *
-from utils.epoch import test_epoch, train_epoch, test_epoch_tb, inference_epoch
+from utils.epoch import test_epoch, train_epoch, test_epoch_save, inference_epoch
 from datasets.image_mm import ImageFolder_MM
 from model.net import MMComressionModel
 import random
@@ -98,8 +98,7 @@ def regular_test(args):
     
     if args.visualize:
         logdir = Path(args.load_checkpoint).parent / "visualize"
-        writer = SummaryWriter(log_dir=logdir.__str__())
-        val_loss = test_epoch_tb(last_epoch, val_loader, net, criterion, writer)
+        val_loss = test_epoch_save(last_epoch, val_loader, net, criterion, logdir)
     elif args.entropy_estimation:
         print("test by entropy estimation")
         val_loss = test_epoch(last_epoch, val_loader, net, criterion)
