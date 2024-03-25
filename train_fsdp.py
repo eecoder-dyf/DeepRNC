@@ -10,7 +10,6 @@ from datasets.image_mm import ImageFolder_MM
 from model.net import MMComressionModel
 import random
 from collections import OrderedDict
-
 import functools
 import torch.distributed as dist
 import torch.multiprocessing as mp
@@ -72,7 +71,9 @@ def main(rank, world_size, args):
 
     net = MMComressionModel(f_channels=3, N=192).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
-    # lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min")
+    reduce_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", factor=0.7, patience=20, verbose=True)
+    if args.warmup_epochs > 0:
+        warmup_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: min(1.0, (epoch + 1) / args.warmup_epochs), last_epoch=-1)
     criterion = RateDistortionLoss_MM(lmbda=args.lmbda)
     save_checkpoint_name = os.path.join(args.exp_name, f'lambda_{args.lmbda}', args.save_checkpoint)
     checkpoint = args.load_checkpoint if args.load_checkpoint else save_checkpoint_name
@@ -130,10 +131,11 @@ def main(rank, world_size, args):
     best_loss = min(val_loss, best_loss)
 
     for epoch in range(last_epoch + 1, args.epochs + 1 + last_epoch):
+        lr_scheduler = warmup_scheduler if (epoch-last_epoch+1) <= args.warmup_epochs else reduce_scheduler
         if rank == 0: print(f"Learning rate: {optimizer.param_groups[0]['lr']}")
         train_loss = train_fsdp_epoch(epoch, train_loader, net, criterion, optimizer, aux_optimizer, rank, world_size, train_sampler)
         val_loss = test_fsdp_epoch(epoch, val_loader, net, criterion, rank)
-        # lr_scheduler.step(val_loss)
+        lr_scheduler.step(val_loss) if isinstance(lr_scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau) else lr_scheduler.step()
         if args.save and rank == 0:
             writer.add_scalar('train_loss', train_loss, global_step=epoch, walltime=None)
             writer.add_scalar('val_loss', val_loss, global_step=epoch, walltime=None)
@@ -153,7 +155,7 @@ def main(rank, world_size, args):
                         "aux_optimizer": aux_optimizer.state_dict(),
                         # "lr_scheduler": lr_scheduler.state_dict(),
                     }, is_best, filename=save_checkpoint_name)  # 改成了True,每个都保存，注意改回来
-        print('\n')
+        if rank == 0: print('\n')
 
     init_end_event.record()
     cleanup()

@@ -50,6 +50,13 @@ def parse_args(argv):
     )
 
     parser.add_argument(
+        "--warmup-epochs",
+        default=0,
+        type=int,
+        help="Number of warmup epochs (default: %(default)s)",
+    )
+
+    parser.add_argument(
         "--patch-size",
         type=int,
         nargs=2,
