@@ -9,7 +9,7 @@ import random
 
 
 class ImageFolder_MM(Dataset):
-    def __init__(self, root=Path.home() / "database/RGB-NIR", split='train', size=(256, 256), channels=3,
+    def __init__(self, root=Path.home() / "database/RGB-NIR", split='train', size=None, channels=3,
                  modal_list=['rgb', 'nir']) -> None:
         super().__init__()
         self.split = split
@@ -59,9 +59,9 @@ class ImageFolder_MM(Dataset):
             out_dict['file'] = self.file_dict[m][index].__str__()
             out_dict['data'] = img
             input_list[i] = out_dict
-        if self.split == 'train':
+        if self.split == 'train' and self.size is not None:
             input_list[0]['data'], input_list[1]['data'] = self.train_transforms(input_list[0]['data'], input_list[1]['data'])
-        elif self.split == 'val':
+        elif self.split == 'val' and self.size is not None:
             input_list[0]['data'], input_list[1]['data'] = transforms.CenterCrop(self.size)(input_list[0]['data']), transforms.CenterCrop(self.size)(input_list[1]['data'])
         else:
             input_list = input_list
