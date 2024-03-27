@@ -8,6 +8,7 @@ import torchvision.transforms as transforms
 from PIL import Image
 import torch.nn as nn
 import math
+import numpy as np
 from compressai.utils.eval_model.__main__ import psnr
 from compressai.optimizers import net_aux_optimizer
 import subprocess
@@ -183,11 +184,29 @@ def remove_module_dict(state_dict):
         new_state_dict[k] = state_dict[key]
     return new_state_dict
 
-def save_picture(tensor, source_path, target_path):
+def save_feature(tensor, source_path, target_path, folder_name=None):
     source_path = Path(source_path)
     name = source_path.name
-    modality = source_path.parent.name
-    target_path = Path(target_path) / modality
+    if folder_name:
+        target_path = Path(target_path) / folder_name
+    else:
+        modality = source_path.parent.name
+        target_path = Path(target_path) / modality
+    target_path.mkdir(parents=True, exist_ok=True)
+    save_name = (target_path / name).with_suffix('.png')
+    tensor = tensor[:,0,:,:] * 1/3 + tensor[:,1,:,:] * 1/3 + tensor[:,2,:,:] * 1/3  
+    ndarr = tensor.mul(65535).add_(0.5).clamp_(0, 65535).permute(1,2,0).to('cpu').numpy().astype(np.uint16)
+    img = Image.fromarray(ndarr, 'I;16')
+    img.save(save_name)
+
+def save_picture(tensor, source_path, target_path, folder_name=None):
+    source_path = Path(source_path)
+    name = source_path.name
+    if folder_name:
+        target_path = Path(target_path) / folder_name
+    else:
+        modality = source_path.parent.name
+        target_path = Path(target_path) / modality
     target_path.mkdir(parents=True, exist_ok=True)
     save_name = (target_path / name).with_suffix('.png')
     save_image(tensor.squeeze(dim=0), save_name)

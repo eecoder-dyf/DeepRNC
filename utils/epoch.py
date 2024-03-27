@@ -279,11 +279,14 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
             out_net['x1_hat'], out_net['x2_hat'] = Pad.repadding(out_net['x1_hat']), Pad.repadding(out_net['x2_hat'])
             # out_fc = model.fc_3 # 在模型forward中添加self.fc_3 = fc_3
             # out_fc = Pad.repadding(out_fc)
-            # name = d1['file'][0].split('/')[-1]
-            # disp = torch.cat([x1, x2, out_fc, out_net['x1_hat'], out_net['x2_hat']], dim=0)
-            # writer.add_images(name, disp, epoch)
+            # save_picture(out_fc, d1['file'][0], logdir, 'fc')
             save_picture(out_net['x1_hat'], d1['file'][0], logdir)
             save_picture(out_net['x2_hat'], d2['file'][0], logdir)
+            # save_picture(Pad.repadding(model.f1u_hat), d1['file'][0], logdir, 'f1u_hat')
+            # save_picture(Pad.repadding(model.f2u_hat), d1['file'][0], logdir, 'f2u_hat')
+            # save_picture(Pad.repadding(model.fc_hat), d1['file'][0], logdir, 'fc_hat')
+            # save_picture(Pad.repadding(model.f1u), d1['file'][0], logdir, 'f1u')
+            # save_picture(Pad.repadding(model.f2u), d1['file'][0], logdir, 'f2u')
             out_criterion = criterion(out_net, x1, x2)
 
             Loss.update(out_criterion['loss'])
