@@ -8,7 +8,7 @@ import numpy as np
 from .tools import *
 from compressai.utils.eval_model.__main__ import compute_metrics
 import time
-
+import pyiqa
 import torch.distributed as dist
 
 
@@ -259,6 +259,9 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
     PSNR2 = AverageMeter()
     MS_SSIM1 = AverageMeter()
     MS_SSIM2 = AverageMeter()
+    LPIPS1 = AverageMeter()
+    LPIPS2 = AverageMeter()
+    lpips = pyiqa.create_metric("lpips", device=device)
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
 
     bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
@@ -280,8 +283,8 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
             # out_fc = model.fc_3 # 在模型forward中添加self.fc_3 = fc_3
             # out_fc = Pad.repadding(out_fc)
             # save_picture(out_fc, d1['file'][0], logdir, 'fc')
-            save_picture(out_net['x1_hat'], d1['file'][0], logdir)
-            save_picture(out_net['x2_hat'], d2['file'][0], logdir)
+            # save_picture(out_net['x1_hat'], d1['file'][0], logdir)
+            # save_picture(out_net['x2_hat'], d2['file'][0], logdir)
             # save_picture(Pad.repadding(model.f1u_hat), d1['file'][0], logdir, 'f1u_hat')
             # save_picture(Pad.repadding(model.f2u_hat), d1['file'][0], logdir, 'f2u_hat')
             # save_picture(Pad.repadding(model.fc_hat), d1['file'][0], logdir, 'fc_hat')
@@ -305,11 +308,15 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
                 out_net['x1_hat'] = torch.mean(out_net['x1_hat'], dim=1).unsqueeze(dim=1)
 
             metric1 = compute_metrics(x1, out_net['x1_hat'])
+            lpips1 = compute_iqa(metric=lpips, org=x1, rec=out_net['x1_hat'])
             metric2 = compute_metrics(x2, out_net['x2_hat'])
+            lpips2 = compute_iqa(metric=lpips, org=x2, rec=out_net['x2_hat'])
             PSNR1.update(metric1['psnr'])
             PSNR2.update(metric2['psnr'])
             MS_SSIM1.update(metric1['ms-ssim'])
             MS_SSIM2.update(metric2['ms-ssim'])
+            LPIPS1.update(lpips1)
+            LPIPS2.update(lpips2)
 
             loop.set_description(f"Epoch {epoch}")
 
@@ -323,7 +330,10 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
           f'\tPSNR2 (dB): {PSNR2.avg:.4f} |'
           f'\nMS-SSIM: {(MS_SSIM1.avg + MS_SSIM2.avg) / 2:.4f} |'
           f'\tMS-SSIM1 (dB): {MS_SSIM1.avg:.4f} |'
-          f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} ')
+          f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} |'
+          f'\nLPIPS: {(LPIPS1.avg + LPIPS2.avg) / 2:.4f} |'
+          f'\tLPIPS1: {LPIPS1.avg:.4f} |'
+          f'\tLPIPS2: {LPIPS2.avg:.4f}')
     
     print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
     for k in bpp_dict.keys():
@@ -340,6 +350,9 @@ def inference_epoch(epoch, dataloader, model):
     PSNR2 = AverageMeter()
     MS_SSIM1 = AverageMeter()
     MS_SSIM2 = AverageMeter()
+    LPIPS1 = AverageMeter()
+    LPIPS2 = AverageMeter()
+    lpips = pyiqa.create_metric("lpips", device=device)
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
 
     with torch.no_grad():
@@ -369,11 +382,15 @@ def inference_epoch(epoch, dataloader, model):
                 out_dec['x1_hat'] = torch.mean(out_dec['x1_hat'], dim=1).unsqueeze(dim=1)
 
             metric1 = compute_metrics(x1, out_dec['x1_hat'])
+            lpips1 = compute_iqa(metric=lpips, org=x1, rec=out_dec['x1_hat'])
             metric2 = compute_metrics(x2, out_dec['x2_hat'])
+            lpips2 = compute_iqa(metric=lpips, org=x2, rec=out_dec['x2_hat'])
             PSNR1.update(metric1['psnr'])
             PSNR2.update(metric2['psnr'])
             MS_SSIM1.update(metric1['ms-ssim'])
             MS_SSIM2.update(metric2['ms-ssim'])
+            LPIPS1.update(lpips1)
+            LPIPS2.update(lpips2)
 
             loop.set_description(f"Epoch {epoch}")
 
@@ -385,6 +402,9 @@ def inference_epoch(epoch, dataloader, model):
           f'\tPSNR2 (dB): {PSNR2.avg:.4f}'
           f'\nMS-SSIM: {(MS_SSIM1.avg + MS_SSIM2.avg) / 2:.4f}'
           f'\tMS-SSIM1: {MS_SSIM1.avg:.4f}'
-          f'\tMS-SSIM2: {MS_SSIM2.avg:.4f}')
+          f'\tMS-SSIM2: {MS_SSIM2.avg:.4f}'
+          f'\nLPIPS: {(LPIPS1.avg + LPIPS2.avg) / 2:.4f}'
+          f'\tLPIPS1: {LPIPS1.avg:.4f}'
+          f'\tLPIPS2: {LPIPS2.avg:.4f}')
     
     print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")

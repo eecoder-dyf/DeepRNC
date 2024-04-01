@@ -210,3 +210,9 @@ def save_picture(tensor, source_path, target_path, folder_name=None):
     target_path.mkdir(parents=True, exist_ok=True)
     save_name = (target_path / name).with_suffix('.png')
     save_image(tensor.squeeze(dim=0), save_name)
+
+def compute_iqa(metric, org: torch.Tensor, rec: torch.Tensor, max_val: int = 255):
+    org = (org * max_val).clamp(0, max_val).round() / max_val
+    rec = (rec * max_val).clamp(0, max_val).round() / max_val
+    lpips = metric(org, rec)
+    return lpips.item()
