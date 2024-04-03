@@ -72,11 +72,17 @@ def parse_args(argv):
         default='MMCompressionWithEnhance',
     )
 
+    parser.add_argument(
+        '--split',
+        type=str,
+        default='test',
+    )
+
     args = parser.parse_args(argv)
     return args
 
 def regular_test(args):
-    val_dataset = ImageFolder_MM(root=args.dataset, split='test', channels=3, modal_list=['rgb', 'nir'])
+    val_dataset = ImageFolder_MM(root=args.dataset, split=args.split, channels=3, modal_list=['rgb', 'nir'])
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
 
     net = globals()[args.model](f_channels=3, N=192)
