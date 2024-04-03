@@ -5,7 +5,7 @@ from torch.utils.data import DataLoader
 from utils.tools import *
 from utils.epoch import test_epoch, train_epoch, test_epoch_save, inference_epoch
 from datasets.image_mm import ImageFolder_MM
-from model.net import MMComressionModel
+from model.net import MMComressionModel, MMCompressionWithEnhance
 import random
 from collections import OrderedDict
 import argparse
@@ -14,6 +14,7 @@ import compressai
 from torch.utils.tensorboard import SummaryWriter
 from pathlib import Path
 
+# CUDA_VISIBLE_DEVICES=0 python eval.py --cuda --entropy-estimation --lambda 0.025 --load-checkpoint ./exp_lep_cheng_NIR_3/lambda_0.025/checkpoint_best_loss.pth.tar --model MMComressionModel
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         add_help=False,
@@ -65,14 +66,26 @@ def parse_args(argv):
         help='visualize the compression results'
     )
 
+    parser.add_argument(
+        '--model',
+        type=str,
+        default='MMCompressionWithEnhance',
+    )
+
+    parser.add_argument(
+        '--split',
+        type=str,
+        default='test',
+    )
+
     args = parser.parse_args(argv)
     return args
 
 def regular_test(args):
-    val_dataset = ImageFolder_MM(root=args.dataset, split='test', channels=3, modal_list=['rgb', 'nir'])
+    val_dataset = ImageFolder_MM(root=args.dataset, split=args.split, channels=3, modal_list=['rgb', 'nir'])
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
 
-    net = MMComressionModel(f_channels=3, N=192)
+    net = globals()[args.model](f_channels=3, N=192)
     compute_param_and_flops(net)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'

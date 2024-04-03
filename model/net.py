@@ -16,6 +16,7 @@ from compressai.entropy_models import EntropyBottleneck, GaussianConditional
 from .entropy_models import GaussianMixtureConditional
 from compressai.ans import BufferedRansEncoder, RansDecoder
 from .network_AGNet import AGNet
+from .restormer import RestoreNet
 
 class FEncoder(nn.Module):
     def __init__(self, in_channels=3, num_channels=64):
@@ -533,7 +534,20 @@ class MMComressionModel(CompressionModel):
                 wp = w + padding
                 y_hat[:, :, hp : hp + 1, wp : wp + 1] = rv
 
-
+class MMCompressionWithEnhance(CompressionModel):
+    def __init__(self, f_channels=3, N=192, **kwargs):
+        super().__init__(**kwargs)
+        self.Compression = MMComressionModel(f_channels, N)
+        self.Enhancement = RestoreNet(inp_channels=3, out_channels=3)
+    
+    def forward(self, x1, x2):
+        compressed = self.Compression(x1, x2)
+        enhanced = self.Enhancement(compressed['x1_hat'], compressed['x2_hat'])
+        return {
+            'x1_hat': enhanced['x1_hat'],
+            'x2_hat': enhanced['x2_hat'],
+            'likelihoods': compressed['likelihoods'],
+        }
 
 if __name__ == "__main__":
     from thop import profile, clever_format
