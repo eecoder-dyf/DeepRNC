@@ -91,7 +91,6 @@ def regular_test(args):
         device = 'cuda'
         device_ids = list(range(torch.cuda.device_count()))
         torch.cuda.set_device('cuda:{}'.format(device_ids[0]))
-        net = CustomDataParallel(net, device_ids)
         net = net.cuda(device=device_ids[0])
     else:
         device = 'cpu'
@@ -104,7 +103,7 @@ def regular_test(args):
         checkpoint = torch.load(checkpoint, map_location=device)
         checkpoint["state_dict"] = remove_module_dict(checkpoint["state_dict"])
         last_epoch = checkpoint["epoch"]
-        net.module.load_state_dict(checkpoint["state_dict"])
+        net.load_state_dict(checkpoint["state_dict"])
     else:
         print("test the init net")
         last_epoch = -1

@@ -286,7 +286,7 @@ class MMComressionModel(CompressionModel):
         ctx_params3 = self.context_prediction3(y3_hat)
         gc_params3 = self.param_prediction3(torch.cat([params3, ctx_params3], dim=1))
         scales_hat3, means_hat3 = gc_params3.chunk(2, 1)
-        y3_hat, y3_likelihoods = self.gc3(y3, scales_hat3, means=means_hat3)
+        _, y3_likelihoods = self.gc3(y3, scales_hat3, means=means_hat3)
 
         z1_hat, z1_likelihoods = self.entropy_bottleneck1(z1)
         params1 = self.h_s_1(z1_hat)
@@ -294,7 +294,7 @@ class MMComressionModel(CompressionModel):
         ctx_params1 = self.context_prediction1(y1_hat)
         gc_params1 = self.param_prediction1(torch.cat([params1, ctx_params1, y3_hat], dim=1))
         scales_hat1, means_hat1 = gc_params1.chunk(2, 1)
-        y1_hat, y1_likelihoods = self.gc1(y1, scales_hat1, means=means_hat1)
+        _, y1_likelihoods = self.gc1(y1, scales_hat1, means=means_hat1)
 
         z2_hat, z2_likelihoods = self.entropy_bottleneck2(z2)
         params2 = self.h_s_2(z2_hat)
@@ -302,7 +302,7 @@ class MMComressionModel(CompressionModel):
         ctx_params2 = self.context_prediction2(y2_hat)
         gc_params2 = self.param_prediction2(torch.cat([params2, ctx_params2, y3_hat], dim=1))
         scales_hat2, means_hat2 = gc_params2.chunk(2, 1)
-        y2_hat, y2_likelihoods = self.gc2(y1, scales_hat2, means=means_hat2)
+        _, y2_likelihoods = self.gc2(y1, scales_hat2, means=means_hat2)
 
         f1u_hat = self.g_s_1(y1_hat)
         f2u_hat = self.g_s_2(y2_hat)
@@ -548,7 +548,18 @@ class MMCompressionWithEnhance(CompressionModel):
             'x2_hat': enhanced['x2_hat'],
             'likelihoods': compressed['likelihoods'],
         }
-
+    
+    def compress(self, x1, x2):
+        return self.Compression.compress(x1, x2)
+    
+    def decompress(self, strings, shape):
+        compressed = self.Compression.decompress(strings, shape)
+        enhanced = self.Enhancement(compressed['x1_hat'], compressed['x2_hat'])
+        return {
+            'x1_hat': enhanced['x1_hat'],
+            'x2_hat': enhanced['x2_hat'],
+        }
+    
 if __name__ == "__main__":
     from thop import profile, clever_format
 
