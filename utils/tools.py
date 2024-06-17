@@ -15,6 +15,7 @@ import subprocess
 import torch.distributed as dist
 from pathlib import Path
 from torchvision.utils import save_image
+import kornia
 
 class AverageMeter:
     """Compute running average."""
@@ -199,7 +200,11 @@ def save_feature(tensor, source_path, target_path, folder_name=None):
     img = Image.fromarray(ndarr, 'I;16')
     img.save(save_name)
 
-def save_picture(tensor, source_path, target_path, folder_name=None):
+def save_picture(tensor, source_path, target_path, folder_name=None, normalize=False):
+    if normalize:
+        tensor = (tensor - tensor.min()) / (tensor.max() - tensor.min())
+        tensor = kornia.enhance.equalize(tensor)
+        tensor = kornia.color.rgb_to_grayscale(tensor)
     source_path = Path(source_path)
     name = source_path.name
     if folder_name:

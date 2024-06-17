@@ -1,6 +1,7 @@
 import os
 import sys
 import torch
+import csv
 from utils import *
 from tqdm import tqdm
 import torch.nn.functional as F
@@ -266,6 +267,12 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
 
     bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
 
+    if logdir:
+        logdir.mkdir(parents=True, exist_ok=True)
+        csv_file = open(logdir / 'result.csv', 'w')
+        csv_writer = csv.writer(csv_file)
+        csv_writer.writerow(["file_name", "bpp", "psnr", "psnr1", "psnr2", "ms-ssim", "ms-ssim1", "ms-ssim2"])
+
     if writer:
         from torch.utils.tensorboard import SummaryWriter
         writer = SummaryWriter(log_dir=logdir.__str__())
@@ -280,17 +287,16 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
             x1_pad, x2_pad = Pad.padding(x1), Pad.padding(x2)
             out_net = model(x1_pad, x2_pad)
             out_net['x1_hat'], out_net['x2_hat'] = Pad.repadding(out_net['x1_hat']), Pad.repadding(out_net['x2_hat'])
-            # out_fc = model.fc_3 # 在模型forward中添加self.fc_3 = fc_3
-            # out_fc = Pad.repadding(out_fc)
-            # save_picture(out_fc, d1['file'][0], logdir, 'fc')
-            # save_picture(out_net['x1_hat'], d1['file'][0], logdir)
-            # save_picture(out_net['x2_hat'], d2['file'][0], logdir)
-            # save_picture(Pad.repadding(model.f1u_hat), d1['file'][0], logdir, 'f1u_hat')
-            # save_picture(Pad.repadding(model.f2u_hat), d1['file'][0], logdir, 'f2u_hat')
-            # save_picture(Pad.repadding(model.fc_hat), d1['file'][0], logdir, 'fc_hat')
-            # save_picture(Pad.repadding(model.f1u), d1['file'][0], logdir, 'f1u')
-            # save_picture(Pad.repadding(model.f2u), d1['file'][0], logdir, 'f2u')
+            save_picture(out_net['x1_hat'], d1['file'][0], logdir)
+            save_picture(out_net['x2_hat'], d2['file'][0], logdir)
             out_criterion = criterion(out_net, x1, x2)
+
+            # save_picture(Pad.repadding(model.Compression.fc_3 ), d1['file'][0], logdir, 'fc', normalize=True) # 在模型forward中添加self.fc_3 = fc_3
+            # save_picture(Pad.repadding(model.Compression.f1u_hat), d1['file'][0], logdir, 'f1u_hat', normalize=True)
+            # save_picture(Pad.repadding(model.Compression.f2u_hat), d1['file'][0], logdir, 'f2u_hat', normalize=True)
+            # save_picture(Pad.repadding(model.Compression.fc_hat), d1['file'][0], logdir, 'fc_hat', normalize=True)
+            # save_picture(Pad.repadding(model.Compression.f1u), d1['file'][0], logdir, 'f1u', normalize=True)
+            # save_picture(Pad.repadding(model.Compression.f2u), d1['file'][0], logdir, 'f2u', normalize=True)
 
             Loss.update(out_criterion['loss'])
             MSE_Loss.update(out_criterion['mse_loss'])
@@ -320,6 +326,11 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
 
             loop.set_description(f"Epoch {epoch}")
 
+            if logdir:
+                name = Path(d1['file'][0]).name
+                csv_writer.writerow([name, out_criterion['bpp_loss'].item() / 2, (metric1['psnr']+metric2['psnr'])/2, metric1['psnr'], metric2['psnr'], (metric1['ms-ssim']+metric2['ms-ssim'])/2, metric1['ms-ssim'], metric2['ms-ssim']])
+
+
     print(f'Test epoch {epoch}:'
           f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'
           f'\tLoss: {Loss.avg:.3f} |'
@@ -339,6 +350,10 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
     for k in bpp_dict.keys():
         print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end='\t')
     print('\n')
+
+    if logdir:
+        csv_writer.writerow(['average', BPP_Loss.avg.item() / 2, (PSNR1.avg + PSNR2.avg) / 2, PSNR1.avg, PSNR2.avg, (MS_SSIM1.avg + MS_SSIM2.avg) / 2, MS_SSIM1.avg, MS_SSIM2.avg])
+        csv_file.close()
 
     return Loss.avg
 

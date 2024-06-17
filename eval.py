@@ -67,6 +67,14 @@ def parse_args(argv):
     )
 
     parser.add_argument(
+        '--logdir',
+        type=str,
+        default='visualize',
+        help='visualize store dir', 
+    )
+
+
+    parser.add_argument(
         '--model',
         type=str,
         default='MMCompressionWithEnhance',
@@ -109,8 +117,8 @@ def regular_test(args):
         last_epoch = -1
     
     if args.visualize:
-        logdir = Path(args.load_checkpoint).parent / "visualize"
-        val_loss = test_epoch_save(last_epoch, val_loader, net, criterion, logdir)
+        logdir = Path(args.load_checkpoint).parent / args.logdir
+        val_loss = test_epoch_save(last_epoch, val_loader, net, criterion, logdir, writer=None)
     elif args.entropy_estimation:
         print("test by entropy estimation")
         val_loss = test_epoch(last_epoch, val_loader, net, criterion)

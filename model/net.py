@@ -272,6 +272,10 @@ class MMComressionModel(CompressionModel):
         f1u = self.pre_conv1(torch.cat([f1, fc_3], dim=1))
         f2u = self.pre_conv2(torch.cat([f2, fc_3], dim=1))
 
+        # self.fc_3 = fc_3
+        # self.f1u = f1u
+        # self.f2u = f2u
+
         y1 = self.g_a_1(f1u)
         y2 = self.g_a_2(f2u)
         y3 = self.g_a_3(fc_3)
@@ -312,6 +316,10 @@ class MMComressionModel(CompressionModel):
         f1_hat = self.aft_conv1(torch.cat([f1u_hat, fc_hat], dim=1))
         f2u_hat = self.aft_igdn2(f2u_hat)
         f2_hat = self.aft_conv2(torch.cat([f2u_hat, fc_hat], dim=1))
+        
+        # self.f1u_hat = f1u_hat
+        # self.f2u_hat = f2u_hat
+        # self.fc_hat = fc_hat
 
         # x1_hat = self.fdecoder(f1_hat)
         # x2_hat = self.fdecoder(f2_hat)
