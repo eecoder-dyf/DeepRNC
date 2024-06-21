@@ -109,8 +109,8 @@ def test_epoch(epoch, dataloader, model, criterion):
     MS_SSIM2 = AverageMeter()
     LPIPS1 = AverageMeter()
     LPIPS2 = AverageMeter()
-    loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
     lpips = pyiqa.create_metric("lpips", device=device)
+    loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
     bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
 
     with torch.no_grad():
