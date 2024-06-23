@@ -350,7 +350,7 @@ class MMComressionModel(CompressionModel):
 
         y1 = self.g_a_1(f1u)
         y2 = self.g_a_2(f2u)
-        y3 = self.g_a_3(fc)
+        y3 = self.g_a_3(fc_3)
 
         z1 = self.h_a_1(y1)
         z2 = self.h_a_2(y2)
@@ -382,11 +382,14 @@ class MMComressionModel(CompressionModel):
         y1_strings, y2_strings, y3_strings = [], [], []
         for i in range(y1.size(0)):
             string3 = self._compress_ar(y3_hat[i:i+1], params3[i:i+1], y_height, y_width, kernel_size, padding)
+            y3_strings.append(string3)
+        
+
+        for i in range(y1.size(0)):
             string1 = self._compress_ar(y1_hat[i:i+1], params1[i:i+1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i:i+1], branch=1)
             string2 = self._compress_ar(y2_hat[i:i+1], params2[i:i+1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i:i+1], branch=1)
             y1_strings.append(string1)
             y2_strings.append(string2)
-            y3_strings.append(string3)
 
         return {"strings": [y1_strings, z1_strings, y2_strings, z2_strings, y3_strings, z3_strings], "shape": z1.size()[-2:]}
 
@@ -483,9 +486,9 @@ class MMComressionModel(CompressionModel):
         y2_hat = F.pad(y2_hat, (-padding, -padding, -padding, -padding))
         y3_hat = F.pad(y3_hat, (-padding, -padding, -padding, -padding))
 
-        f1u_hat = self.g_s_1(y1_hat).clamp_(0, 1)
-        f2u_hat = self.g_s_2(y2_hat).clamp_(0, 1)
-        fc_hat = self.g_s_3(y3_hat).clamp_(0, 1)
+        f1u_hat = self.g_s_1(y1_hat)
+        f2u_hat = self.g_s_2(y2_hat)
+        fc_hat = self.g_s_3(y3_hat)
 
         f1u_hat = self.aft_igdn1(f1u_hat)
         f1_hat = self.aft_conv1(torch.cat([f1u_hat, fc_hat], dim=1))
