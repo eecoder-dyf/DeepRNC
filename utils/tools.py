@@ -148,8 +148,8 @@ def compute_param_and_flops(net):
     from thop import profile
     from thop import clever_format
     net1 = deepcopy(net)
-    input1 = torch.randn(1, 3, 256, 256)
-    input2 = torch.randn(1, 3, 256, 256)
+    input1 = torch.randn(1, 3, 512, 512)
+    input2 = torch.randn(1, 3, 512, 512)
     flops, params = profile(net1, inputs=(input1, input2))
     flops, params = clever_format([flops, params], "%.3f")
     print(f"FLOPs: {flops}, Parameters: {params}, input_size: {input1.size()}")

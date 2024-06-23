@@ -109,9 +109,12 @@ def test_epoch(epoch, dataloader, model, criterion):
     MS_SSIM2 = AverageMeter()
     LPIPS1 = AverageMeter()
     LPIPS2 = AverageMeter()
+    TIME = AverageMeter()
     lpips = pyiqa.create_metric("lpips", device=device)
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
     bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
+
+    starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
 
     with torch.no_grad():
         for i, d in loop:
@@ -122,7 +125,17 @@ def test_epoch(epoch, dataloader, model, criterion):
             h, w = x1.shape[2], x1.shape[3]
             Pad = TestPadding(h=h, w=w, p=64)
             x1_pad, x2_pad = Pad.padding(x1), Pad.padding(x2)
+
+            torch.cuda.synchronize()
+            starter.record()
+
             out_net = model(x1_pad, x2_pad)
+
+            ender.record()
+            torch.cuda.synchronize()
+            codec_time = starter.elapsed_time(ender)
+            TIME.update(codec_time)
+
             out_net['x1_hat'], out_net['x2_hat'] = Pad.repadding(out_net['x1_hat']), Pad.repadding(out_net['x2_hat'])
 
             out_criterion = criterion(out_net, x1, x2)
@@ -157,7 +170,8 @@ def test_epoch(epoch, dataloader, model, criterion):
 
     print(f'Test epoch {epoch}:'
           f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'
-          f'\tLoss: {Loss.avg:.3f} |'
+          f'\tCodec Time:{TIME.avg :.3f} ms |'
+          f'\nLoss: {Loss.avg:.3f} |'
           f'\tBpp loss: {BPP_Loss.avg / 2:.5f} |'
           f'\tMSE loss: {MSE_Loss.avg:.5f} |'
           f'\nPSNR (dB): {(PSNR1.avg + PSNR2.avg) / 2:.4f} |'
