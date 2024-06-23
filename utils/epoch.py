@@ -390,8 +390,10 @@ def inference_epoch(epoch, dataloader, model):
     MS_SSIM2 = AverageMeter()
     LPIPS1 = AverageMeter()
     LPIPS2 = AverageMeter()
+    TIME = AverageMeter()
     lpips = pyiqa.create_metric("lpips", device=device)
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
+    starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
 
     with torch.no_grad():
         for i, d in loop:
@@ -403,8 +405,17 @@ def inference_epoch(epoch, dataloader, model):
             Pad = TestPadding(h=h, w=w, p=64)
             x1_pad, x2_pad = Pad.padding(x1), Pad.padding(x2)
 
+            torch.cuda.synchronize()
+            starter.record()
+
             out_enc = model.compress(x1_pad, x2_pad)
             out_dec = model.decompress(out_enc['strings'], out_enc['shape'])
+
+            ender.record()
+            torch.cuda.synchronize()
+            codec_time = starter.elapsed_time(ender)
+            TIME.update(codec_time)
+
 
             out_dec['x1_hat'], out_dec['x2_hat'] = Pad.repadding(out_dec['x1_hat']), Pad.repadding(out_dec['x2_hat'])
 
@@ -434,6 +445,7 @@ def inference_epoch(epoch, dataloader, model):
 
     print(f'Test epoch {epoch}:'
           f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")}'
+          f'\tCodec Time:{TIME.avg :.3f} ms |'
           f'\tBpp: {BPP_Loss.avg / 2:.5f}'
           f'\nPSNR (dB): {(PSNR1.avg + PSNR2.avg) / 2:.4f}'
           f'\tPSNR1 (dB): {PSNR1.avg:.4f}'
