@@ -71,6 +71,31 @@ def main(rank, world_size, args):
 
     net = MMComressionModel(f_channels=3, N=192).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
+    # for params in net.parameters():
+    #     params.requires_grad = False
+    # for params in net.g_a_2.parameters():
+    #     params.requires_grad = True
+    # for params in net.g_s_2.parameters():
+    #     params.requires_grad = True
+    # for params in net.h_a_2.parameters():
+    #     params.requires_grad = True
+    # for params in net.h_s_2.parameters():
+    #     params.requires_grad = True
+    # for params in net.aft_conv2.parameters():
+    #     params.requires_grad = True
+    # for params in net.context_prediction2.parameters():
+    #     params.requires_grad = True
+    # for params in net.param_prediction2.parameters():
+    #     params.requires_grad = True
+    # for params in net.entropy_bottleneck2.parameters():
+    #     params.requires_grad = True
+    # for params in net.agnet.parameters():
+    #     params.requires_grad = True
+    # for params in net.aft_igdn2.parameters():
+    #     params.requires_grad = True
+    # optimizer.param_groups.clear()
+    # optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
+
     reduce_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", factor=0.7, patience=20, verbose=True)
     if args.warmup_epochs > 0:
         warmup_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: min(1.0, (epoch + 1) / args.warmup_epochs), last_epoch=-1)
