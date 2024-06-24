@@ -306,7 +306,7 @@ class MMComressionModel(CompressionModel):
         ctx_params2 = self.context_prediction2(y2_hat)
         gc_params2 = self.param_prediction2(torch.cat([params2, ctx_params2, y3_hat], dim=1))
         scales_hat2, means_hat2 = gc_params2.chunk(2, 1)
-        y2_hat, y2_likelihoods = self.gc2(y1, scales_hat2, means=means_hat2)
+        y2_hat, y2_likelihoods = self.gc2(y2, scales_hat2, means=means_hat2)
 
         f1u_hat = self.g_s_1(y1_hat)
         f2u_hat = self.g_s_2(y2_hat)
