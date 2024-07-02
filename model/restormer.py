@@ -353,20 +353,38 @@ class RestoreNet(nn.Module):
         self.output_y = nn.Conv2d(dim, out_channels, kernel_size=3, stride=1, padding=1, bias=bias)
 
     def forward(self, x, y):
-        identity_x = x
-        identity_y = y
-        x_emb = self.patch_embed_x(x)
-        y_emb = self.patch_embed_y(y)
-        x_e1 = self.EN_1x(self.cross1(x_emb, y_emb))
-        y_e1 = self.EN_1y(self.cross1(y_emb, x_emb))
+        if x.shape[1] == 3:
+            identity_x = x
+            identity_y = y
+            x_emb = self.patch_embed_x(x)
+            y_emb = self.patch_embed_y(y)
+            x_e1 = self.EN_1x(self.cross1(x_emb, y_emb))
+            y_e1 = self.EN_1y(self.cross1(y_emb, x_emb))
+            x_e2 = self.EN_2x(self.cross2(x_e1, y_e1))
+            y_e2 = self.EN_2y(self.cross2(y_e1, x_e1))
+            x_e3 = self.EN_3x(self.cross3(x_e2, y_e2))
+            y_e3 = self.EN_3y(self.cross3(y_e2, x_e2))
+            x_hat = self.output_x(x_e3) + identity_x
+            y_hat = self.output_y(y_e3) + identity_y
+
+            return {
+                'x1_hat': x_hat,
+                'x2_hat': y_hat,
+            }
+        else:
+            return self.forward_union(x, y)
+    
+    def forward_union(self, x, y):
+        x_e1 = self.EN_1x(self.cross1(x, y))
+        y_e1 = self.EN_1y(self.cross1(y, x))
         x_e2 = self.EN_2x(self.cross2(x_e1, y_e1))
         y_e2 = self.EN_2y(self.cross2(y_e1, x_e1))
         x_e3 = self.EN_3x(self.cross3(x_e2, y_e2))
         y_e3 = self.EN_3y(self.cross3(y_e2, x_e2))
-        x_hat = self.output_x(x_e3) + identity_x
-        y_hat = self.output_y(y_e3) + identity_y
+        x_re = self.output_x(x_e3) 
+        y_re = self.output_y(y_e3)
 
         return {
-            'x1_hat': x_hat,
-            'x2_hat': y_hat,
+            'x1_re': x_re,
+            'x2_re': y_re,
         }

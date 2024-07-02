@@ -16,7 +16,7 @@ from compressai.entropy_models import EntropyBottleneck, GaussianConditional
 from .entropy_models import GaussianMixtureConditional
 from compressai.ans import BufferedRansEncoder, RansDecoder
 from .network_AGNet import AGNet
-from .restormer import RestoreNet
+from .restormer import RestoreNet, OverlapPatchEmbed
 
 class FEncoder(nn.Module):
     def __init__(self, in_channels=3, num_channels=64):
@@ -313,21 +313,16 @@ class MMComressionModel(CompressionModel):
         fc_hat = self.g_s_3(y3_hat)
 
         f1u_hat = self.aft_igdn1(f1u_hat)
-        f1_hat = self.aft_conv1(torch.cat([f1u_hat, fc_hat], dim=1))
         f2u_hat = self.aft_igdn2(f2u_hat)
-        f2_hat = self.aft_conv2(torch.cat([f2u_hat, fc_hat], dim=1))
         
-        # self.f1u_hat = f1u_hat
-        # self.f2u_hat = f2u_hat
-        # self.fc_hat = fc_hat
-
-        # x1_hat = self.fdecoder(f1_hat)
-        # x2_hat = self.fdecoder(f2_hat)
-        x1_hat, x2_hat = f1_hat, f2_hat
+        f1_hat, f2_hat = torch.cat([f1u_hat, fc_hat], dim=1), torch.cat([f2u_hat, fc_hat], dim=1)
+        x1_hat, x2_hat = self.aft_conv1(f1_hat), self.aft_conv2(f2_hat) 
 
         return {
             'x1_hat': x1_hat,
             'x2_hat': x2_hat,
+            'f1_hat': f1_hat,
+            'f2_hat': f2_hat,
             'likelihoods': {
                 'y1': y1_likelihoods,
                 'y2': y2_likelihoods,
@@ -336,7 +331,7 @@ class MMComressionModel(CompressionModel):
                 'z2': z2_likelihoods,
                 'z3': z3_likelihoods,
             }
-        }
+        }   
 
     def compress(self, x1, x2):
         # f1 = self.fencoder(x1)  # fencoder 共享参数
@@ -550,13 +545,20 @@ class MMCompressionWithEnhance(CompressionModel):
         super().__init__(**kwargs)
         self.Compression = MMComressionModel(f_channels, N)
         self.Enhancement = RestoreNet(inp_channels=3, out_channels=3)
+        self.patch_embed_x_2 = OverlapPatchEmbed(f_channels*2, 32)
+        self.patch_embed_y_2 = OverlapPatchEmbed(f_channels*2, 32)
+
     
     def forward(self, x1, x2):
         compressed = self.Compression(x1, x2)
-        enhanced = self.Enhancement(compressed['x1_hat'], compressed['x2_hat'])
+        x_emb = self.patch_embed_x_2(compressed['f1_hat'])
+        y_emb = self.patch_embed_y_2(compressed['f2_hat'])
+        enhanced = self.Enhancement(x_emb, y_emb)
+        x1_hat = compressed['x1_hat'] + enhanced['x1_re']
+        x2_hat = compressed['x2_hat'] + enhanced['x2_re']
         return {
-            'x1_hat': enhanced['x1_hat'],
-            'x2_hat': enhanced['x2_hat'],
+            'x1_hat': x1_hat,
+            'x2_hat': x2_hat,
             'likelihoods': compressed['likelihoods'],
         }
     
