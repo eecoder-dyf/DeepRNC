@@ -41,12 +41,15 @@ class AverageMeter:
 
 
 class RateDistortionLoss_MM(nn.Module):
-    def __init__(self, lmbda=1e-2):
+    def __init__(self, lmbda=1e-2, no_bpp=False):
         super().__init__()
         self.mse = nn.MSELoss()
         self.lmbda = lmbda
+        self.no_bpp = no_bpp
 
     def forward(self, output, target1, target2):
+        if self.no_bpp:
+            return self.distortion_loss(output, target1, target2)
         N, _, H, W = target1.shape
         out = {}
         num_pixels = N * H * W
@@ -59,6 +62,24 @@ class RateDistortionLoss_MM(nn.Module):
         out['loss'] = self.lmbda * 255 ** 2 * out['mse_loss'] + out['bpp_loss']
 
         return out
+
+    def distortion_loss(self, output, target1, target2):
+        N, _, H, W = target1.shape
+        num_pixels = N * H * W
+
+        mse_loss = self.mse(output['x1_hat'], target1) + self.mse(output['x2_hat'], target2)
+        mse_loss = mse_loss * 255 ** 2 * self.lmbda
+        return mse_loss
+    
+    def total_bpp(self, output, target1, target2):
+        N, _, H, W = target1.shape
+        num_pixels = N * H * W
+
+        bpp_loss = sum(
+            (torch.log(likelihoods).sum() / (-math.log(2) * num_pixels))
+            for likelihoods in output["likelihoods"].values()
+        )
+        return bpp_loss
 
     def compute_bpp(self, output):
         N, _, H, W = output['x1_hat'].shape
