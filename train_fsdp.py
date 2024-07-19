@@ -27,9 +27,9 @@ from torch.distributed.fsdp.wrap import (
 )
 import torch.distributed as dist
 
-def setup(rank, world_size):
+def setup(rank, world_size, port=12365):
     os.environ['MASTER_ADDR'] = 'localhost'
-    os.environ['MASTER_PORT'] = '12365'
+    os.environ['MASTER_PORT'] = str(port)
 
     # initialize the process group
     dist.init_process_group("nccl", rank=rank, world_size=world_size)
@@ -37,8 +37,8 @@ def setup(rank, world_size):
 def cleanup():
     dist.destroy_process_group()
 
-def main(rank, world_size, args):
-    setup(rank, world_size)
+def main(rank, world_size, args, port):
+    setup(rank, world_size, port)
     if args.seed is not None:
         torch.manual_seed(args.seed)
         random.seed(args.seed)
@@ -69,7 +69,7 @@ def main(rank, world_size, args):
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
 
-    net = MMComressionModel(f_channels=3, N=192).to(rank)
+    net = MMComressionModel(f_channels=3, N=128).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
     # for params in net.parameters():
     #     params.requires_grad = False
@@ -187,5 +187,6 @@ def main(rank, world_size, args):
 
 if __name__ == "__main__":
     WORLD_SIZE = torch.cuda.device_count()
+    port = random.randint(10000, 20000)
     args = parse_args(sys.argv[1:])
-    mp.spawn(main, args=(WORLD_SIZE, args), nprocs=WORLD_SIZE, join=True)
+    mp.spawn(main, args=(WORLD_SIZE, args, port), nprocs=WORLD_SIZE, join=True)

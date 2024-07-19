@@ -30,9 +30,9 @@ from tqdm import tqdm
 from compressai.utils.eval_model.__main__ import compute_metrics
 import time
 
-def setup(rank, world_size):
+def setup(rank, world_size, port=12335):
     os.environ['MASTER_ADDR'] = 'localhost'
-    os.environ['MASTER_PORT'] = '12335'
+    os.environ['MASTER_PORT'] = str(port)
 
     # initialize the process group
     dist.init_process_group("nccl", rank=rank, world_size=world_size)
@@ -157,8 +157,8 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
 
     return Loss.avg
 
-def main(rank, world_size, args, args2):
-    setup(rank, world_size)
+def main(rank, world_size, args, args2, port):
+    setup(rank, world_size, port)
     if args.seed is not None:
         torch.manual_seed(args.seed)
         random.seed(args.seed)
@@ -189,7 +189,7 @@ def main(rank, world_size, args, args2):
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
 
-    net = MMCompressionWithEnhance(f_channels=3, N=192).to(rank)
+    net = MMCompressionWithEnhance(f_channels=3, N=128).to(rank)
     optimizer = torch.optim.Adam(net.parameters(), lr=args.learning_rate)
 
     for params in net.Compression.parameters():
@@ -293,6 +293,7 @@ def main(rank, world_size, args, args2):
 
 if __name__ == "__main__":
     WORLD_SIZE = torch.cuda.device_count()
+    port = random.randint(10000, 20000)
     import argparse
     parser2 = argparse.ArgumentParser(add_help=False)
     parser2.add_argument('--enhancenet', type=str, help='load enhancement model')
@@ -300,4 +301,4 @@ if __name__ == "__main__":
     parser2.add_argument('--only-distortion', type=str, help='only distorion loss')
     args2, unknown = parser2.parse_known_args()
     args = parse_args(unknown)
-    mp.spawn(main, args=(WORLD_SIZE, args, args2), nprocs=WORLD_SIZE, join=True)
+    mp.spawn(main, args=(WORLD_SIZE, args, args2, port), nprocs=WORLD_SIZE, join=True)

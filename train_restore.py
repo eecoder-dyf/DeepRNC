@@ -30,9 +30,9 @@ import torch.distributed as dist
 from tqdm import tqdm
 from compressai.utils.eval_model.__main__ import compute_metrics
 
-def setup(rank, world_size):
+def setup(rank, world_size, port=12345):
     os.environ['MASTER_ADDR'] = 'localhost'
-    os.environ['MASTER_PORT'] = '12345'
+    os.environ['MASTER_PORT'] = str(port)
 
     # initialize the process group
     dist.init_process_group("nccl", rank=rank, world_size=world_size)
@@ -310,8 +310,8 @@ def parse_args(argv):
 
 
 
-def main(rank, world_size, args):
-    setup(rank, world_size)
+def main(rank, world_size, args, port):
+    setup(rank, world_size, port)
     if args.seed is not None:
         torch.manual_seed(args.seed)
         random.seed(args.seed)
@@ -438,5 +438,6 @@ def main(rank, world_size, args):
 
 if __name__ == "__main__":
     WORLD_SIZE = torch.cuda.device_count()
+    port = random.randint(10000, 20000)
     args = parse_args(sys.argv[1:])
-    mp.spawn(main, args=(WORLD_SIZE, args), nprocs=WORLD_SIZE, join=True)
+    mp.spawn(main, args=(WORLD_SIZE, args, port), nprocs=WORLD_SIZE, join=True)
