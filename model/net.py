@@ -241,13 +241,14 @@ class MMComressionModel(CompressionModel):
         self.param_prediction3 = GaussianEntropyParameters(M=M, time_M=4)
 
         self.g_s_1 = Decoder(out_channels=3, N=N)
+        self.g_s_4 = Decoder(out_channels=3, N=N)
         self.g_s_2 = Decoder(out_channels=3, N=N)
         self.g_s_3 = Decoder(out_channels=3, N=N)
 
         self.aft_igdn1 = GDN(in_channels=3, inverse=True)
         self.aft_conv1 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
         self.aft_igdn2 = GDN(in_channels=3, inverse=True)
-        self.aft_conv2 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
+        self.aft_conv2 = nn.Conv2d(in_channels=9, out_channels=3, kernel_size=3, stride=1, padding=1)
 
     @classmethod
     def from_state_dict(cls, state_dict):
@@ -311,11 +312,12 @@ class MMComressionModel(CompressionModel):
         f1u_hat = self.g_s_1(y1_hat)
         f2u_hat = self.g_s_2(y2_hat)
         fc_hat = self.g_s_3(y3_hat)
+        f12_hat = self.g_s_4(y1_hat)
 
         f1u_hat = self.aft_igdn1(f1u_hat)
         f2u_hat = self.aft_igdn2(f2u_hat)
         
-        f1_hat, f2_hat = torch.cat([f1u_hat, fc_hat], dim=1), torch.cat([f2u_hat, fc_hat], dim=1)
+        f1_hat, f2_hat = torch.cat([f1u_hat, fc_hat], dim=1), torch.cat([f2u_hat, fc_hat, f12_hat], dim=1)
         x1_hat, x2_hat = self.aft_conv1(f1_hat), self.aft_conv2(f2_hat) 
 
         return {
@@ -546,7 +548,7 @@ class MMCompressionWithEnhance(CompressionModel):
         self.Compression = MMComressionModel(f_channels, N)
         self.Enhancement = RestoreNet(inp_channels=3, out_channels=3)
         self.patch_embed_x_2 = OverlapPatchEmbed(f_channels*2, 32)
-        self.patch_embed_y_2 = OverlapPatchEmbed(f_channels*2, 32)
+        self.patch_embed_y_2 = OverlapPatchEmbed(f_channels*3, 32)
 
     
     def forward(self, x1, x2):
