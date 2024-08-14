@@ -71,28 +71,15 @@ def main(rank, world_size, args, port):
 
     net = MMComressionModel(f_channels=3, N=128).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
+    
     # for params in net.parameters():
-    #     params.requires_grad = False
-    # for params in net.g_a_2.parameters():
     #     params.requires_grad = True
-    # for params in net.g_s_2.parameters():
-    #     params.requires_grad = True
-    # for params in net.h_a_2.parameters():
-    #     params.requires_grad = True
-    # for params in net.h_s_2.parameters():
-    #     params.requires_grad = True
-    # for params in net.aft_conv2.parameters():
-    #     params.requires_grad = True
-    # for params in net.context_prediction2.parameters():
-    #     params.requires_grad = True
-    # for params in net.param_prediction2.parameters():
-    #     params.requires_grad = True
-    # for params in net.entropy_bottleneck2.parameters():
-    #     params.requires_grad = True
-    # for params in net.agnet.parameters():
-    #     params.requires_grad = True
-    # for params in net.aft_igdn2.parameters():
-    #     params.requires_grad = True
+    # params_list = ['agnet', 'pre_convu', 'pre_conv1', 'pre_conv2',
+    #                'g_a_1', 'g_a_2', 'g_a_3','g_s_1', 'g_s_2', 'g_s_3', 'g_s_4',
+    #                'aft_conv1', 'aft_conv2', 'aft_igdn1', 'aft_igdn2',]
+    # for name in params_list:
+    #     for params in getattr(net, name).parameters():
+    #         params.requires_grad = False
     # optimizer.param_groups.clear()
     # optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
 
