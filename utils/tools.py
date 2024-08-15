@@ -16,6 +16,7 @@ import torch.distributed as dist
 from pathlib import Path
 from torchvision.utils import save_image
 import kornia
+import zipfile
 
 class AverageMeter:
     """Compute running average."""
@@ -150,10 +151,14 @@ def backup_git_repository(repository_path, output_path): # 用于备份代码
 
     # 获取当前分支的名称
     current_branch = subprocess.check_output(['git', '-C', repository_path, 'rev-parse', '--abbrev-ref', 'HEAD']).strip().decode('utf-8')
+    result = subprocess.run(['git', 'ls-files'], cwd=repository_path, stdout=subprocess.PIPE, text=True)
+    files = result.stdout.splitlines()
 
     # 创建压缩归档文件（.zip 格式），包含所有被跟踪的文件
     archive_filename = os.path.join(output_path, f'{current_branch}_backup.zip')
-    subprocess.run(['git', '-C', repository_path, 'archive', '--format=zip', '--output', archive_filename, 'HEAD'])
+    with zipfile.ZipFile(archive_filename, 'w') as zipf:
+        for file in files:
+            zipf.write(os.path.join(repository_path, file), file)
 
     print(f'Backup created at: {archive_filename}')
 
