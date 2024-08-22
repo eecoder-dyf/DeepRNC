@@ -99,6 +99,8 @@ def main(rank, world_size, args, args2, port):
     #     params.requires_grad = False
     # for params in net.Compression.agnet.parameters():
     #     params.requires_grad = False
+    # for params in net.Compression.parameters():
+    #     params.requires_grad = True
     # optimizer.param_groups.clear()
     # optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
 
@@ -144,6 +146,7 @@ def main(rank, world_size, args, args2, port):
                 print("load full checkpoint failed, try to load partially")
                 net, pretrained_dict = load_checkpoint_partially(net, checkpoint["state_dict"])
                 pretrained_dict_keys = list(pretrained_dict.keys())
+                del pretrained_dict
                 print("load checkpoint partially ok, load keys:", pretrained_dict_keys)
         elif args.pretrained:
             net = load_pretrained_ckpt(net, args.pretrained)
@@ -160,7 +163,8 @@ def main(rank, world_size, args, args2, port):
     net = DDP(net, find_unused_parameters=True)
 
     if args.save:
-        writer = SummaryWriter(os.path.join(args.exp_name, f'lambda_{args.lmbda}', 'tblog'))
+        logname = save_checkpoint_name.replace('_best_loss.tar.pth', '.log')
+        writer = SummaryWriter(os.path.join(args.exp_name, f'lambda_{args.lmbda}', logname))
 
     init_start_event.record()
 
