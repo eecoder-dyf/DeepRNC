@@ -134,8 +134,7 @@ def main(rank, world_size, args, port):
     net = DDP(net, find_unused_parameters=True)
 
     if args.save:
-        logname = save_checkpoint_name.replace('_best_loss.pth.tar', '.log')
-        writer = SummaryWriter(os.path.join(args.exp_name, f'lambda_{args.lmbda}', logname))
+        writer = SummaryWriter(log_dir=save_checkpoint_name.replace('_best_loss.tar.pth', '.log'))
 
     init_start_event.record()
 
