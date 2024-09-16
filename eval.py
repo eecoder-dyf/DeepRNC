@@ -5,7 +5,7 @@ from torch.utils.data import DataLoader
 from utils.tools import *
 from utils.epoch import test_epoch, train_epoch, test_epoch_save, inference_epoch
 from datasets.image_mm import ImageFolder_MM
-from model.net_cheng import  MMCompressionWithEnhance
+from model.net_cheng import AGNetCompression
 import random
 from collections import OrderedDict
 import argparse
@@ -77,7 +77,7 @@ def parse_args(argv):
     parser.add_argument(
         '--model',
         type=str,
-        default='MMCompressionWithEnhance',
+        default='AGNetCompression',
     )
 
     parser.add_argument(
@@ -93,7 +93,7 @@ def regular_test(args):
     val_dataset = ImageFolder_MM(root=args.dataset, split=args.split, channels=3, modal_list=['rgb', 'nir'])
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
 
-    net = globals()[args.model](N=192)
+    net = globals()[args.model](quality=8)
     compute_param_and_flops(net)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'

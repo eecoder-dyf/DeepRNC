@@ -288,7 +288,7 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
     lpips = pyiqa.create_metric("lpips", device=device)
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
 
-    bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
+    bpp_dict = {y: AverageMeter() for y in ['y1u', 'y2u', 'y1c', 'y2c']}
 
     if logdir:
         logdir.mkdir(parents=True, exist_ok=True)
@@ -314,12 +314,10 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
             save_picture(out_net['x2_hat'], d2['file'][0], logdir)
             out_criterion = criterion(out_net, x1, x2)
 
-            # save_picture(Pad.repadding(model.Compression.fc_3 ), d1['file'][0], logdir, 'fc', normalize=True) # 在模型forward中添加self.fc_3 = fc_3
-            # save_picture(Pad.repadding(model.Compression.f1u_hat), d1['file'][0], logdir, 'f1u_hat', normalize=True)
-            # save_picture(Pad.repadding(model.Compression.f2u_hat), d1['file'][0], logdir, 'f2u_hat', normalize=True)
-            # save_picture(Pad.repadding(model.Compression.fc_hat), d1['file'][0], logdir, 'fc_hat', normalize=True)
-            # save_picture(Pad.repadding(model.Compression.f1u), d1['file'][0], logdir, 'f1u', normalize=True)
-            # save_picture(Pad.repadding(model.Compression.f2u), d1['file'][0], logdir, 'f2u', normalize=True)
+            save_picture(Pad.repadding(model.x1u), d1['file'][0], logdir, 'x1u', normalize=False) # 在模型forward中添加self.fc_3 = fc_3
+            save_picture(Pad.repadding(model.x2u), d1['file'][0], logdir, 'x2u', normalize=False)
+            save_picture(Pad.repadding(model.x1c), d1['file'][0], logdir, 'x1c', normalize=False)
+            save_picture(Pad.repadding(model.x2c), d1['file'][0], logdir, 'x2c', normalize=False)
 
             Loss.update(out_criterion['loss'])
             MSE_Loss.update(out_criterion['mse_loss'])
@@ -470,7 +468,7 @@ def test_fsdp_cheng(epoch, dataloader, model, criterion, rank):
     MS_SSIM2 = AverageMeter()
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=120) if rank == 0 else enumerate(dataloader)
 
-    # bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'z1', 'z2']}
+    bpp_dict = {y: AverageMeter() for y in ['y1u', 'y2u', 'y1c', 'y2c']}
 
     with torch.no_grad():
         for i, d in loop:
@@ -490,9 +488,9 @@ def test_fsdp_cheng(epoch, dataloader, model, criterion, rank):
             MSE_Loss.update(out_criterion['mse_loss'].item())
             BPP_Loss.update(out_criterion['bpp_loss'].item())
 
-            # bpps = criterion.compute_bpp(out_net)
-            # for k in bpps.keys():
-            #     bpp_dict[k].update(bpps[k].item())
+            bpps = criterion.compute_bpp(out_net)
+            for k in bpps.keys():
+                bpp_dict[k].update(bpps[k].item())
 
             if d1['modal'][0] == 'rgb':
                 x2 = torch.mean(x2, dim=1).unsqueeze(dim=1)
@@ -518,8 +516,8 @@ def test_fsdp_cheng(epoch, dataloader, model, criterion, rank):
     PSNR2.reduce_tensor(rank)
     MS_SSIM1.reduce_tensor(rank)
     MS_SSIM2.reduce_tensor(rank)
-    # for k in bpp_dict.keys():
-    #     bpp_dict[k].reduce_tensor(rank)
+    for k in bpp_dict.keys():
+        bpp_dict[k].reduce_tensor(rank)
     if rank == 0:
         print(f'Test epoch {epoch}:'
             f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'
@@ -534,8 +532,8 @@ def test_fsdp_cheng(epoch, dataloader, model, criterion, rank):
             f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} ')
         
         print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
-        # for i, k in enumerate(bpp_dict.keys()):
-        #     end = '\t' if i < len(bpp_dict) - 1 else '\n'
-        #     print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end=end)
+        for i, k in enumerate(bpp_dict.keys()):
+            end = '\t' if i < len(bpp_dict) - 1 else '\n'
+            print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end=end)
 
     return Loss.avg

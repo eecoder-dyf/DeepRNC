@@ -1,7 +1,8 @@
 import torch
 from compressai.models import Cheng2020Attention, CompressionModel
 from .restormer import RestoreNet, OverlapPatchEmbed
-from compressai.zoo import cheng2020_attn
+from compressai.zoo import cheng2020_attn, bmshj2018_factorized
+from .network_AGNet import AGNet
 
 class MMCompressionWithEnhance(CompressionModel):
     def __init__(self, N=192, pretrained=False):
@@ -27,6 +28,36 @@ class MMCompressionWithEnhance(CompressionModel):
                 'z2': x2_compress['likelihoods']['z'],
             },
         }
-    
 
+class AGNetCompression(CompressionModel):
+    def __init__(self, quality=8, pretrained=False):
+        super().__init__()
+        self.agnet = AGNet(num_channels=3, num_filters=16)
+        self.compressx_u = bmshj2018_factorized(quality=quality, pretrained=pretrained)
+        self.compressy_u = bmshj2018_factorized(quality=quality, pretrained=pretrained)
+        self.compressx_v = bmshj2018_factorized(quality=quality, pretrained=pretrained)
+        self.compressy_v = bmshj2018_factorized(quality=quality, pretrained=pretrained)
 
+    def forward(self, x1, x2):
+        x1_u, x2_u, x1_c, x2_c, _ = self.agnet(x1, x2)
+        x1u_compress = self.compressx_u(x1_u)
+        x2u_compress = self.compressy_u(x2_u)
+        x1c_compress = self.compressx_v(x1_c)
+        x2c_compress = self.compressy_v(x2_c)
+        x1_hat = x1u_compress['x_hat'] + x1c_compress['x_hat']
+        x2_hat = x2u_compress['x_hat'] + x2c_compress['x_hat']
+        self.x1u = x1u_compress['x_hat']
+        self.x2u = x2u_compress['x_hat']
+        self.x1c = x1c_compress['x_hat']
+        self.x2c = x2c_compress['x_hat']
+
+        return {
+            'x1_hat': x1_hat,
+            'x2_hat': x2_hat,
+            'likelihoods' : {
+                'y1u': x1u_compress['likelihoods']['y'],
+                'y2u': x2u_compress['likelihoods']['y'],
+                'y1c': x1c_compress['likelihoods']['y'],
+                'y2c': x2c_compress['likelihoods']['y'],
+            },
+        }

@@ -96,10 +96,15 @@ class AGNet(nn.Module):
         # print(p_x.size())
         c_k = self.net_z(p_xy)
 
-        x_hat = self.conv_u(u) + self.conv_x_ck(c_k)
-        y_hat = self.conv_v(v) + self.conv_y_ck(c_k)
+        x_u = self.conv_u(u)
+        y_u = self.conv_v(v)
+        x_c = self.conv_x_ck(c_k)
+        y_c = self.conv_y_ck(c_k)   
+        x_hat = x_u + x_c
+        y_hat = y_u + y_c
+        
 
-        return x_hat,y_hat,c_k
+        return x_u, y_u, x_c, y_c, c_k
 
     
 if __name__ == '__main__':

@@ -42,11 +42,12 @@ class AverageMeter:
 
 
 class RateDistortionLoss_MM(nn.Module):
-    def __init__(self, lmbda=1e-2, no_bpp=False):
+    def __init__(self, lmbda=1e-2, no_bpp=False, lambda2=1):
         super().__init__()
         self.mse = nn.MSELoss()
         self.lmbda = lmbda
         self.no_bpp = no_bpp
+        self.lambda2 = lambda2
 
     def forward(self, output, target1, target2):
         if self.no_bpp:
@@ -55,10 +56,8 @@ class RateDistortionLoss_MM(nn.Module):
         out = {}
         num_pixels = N * H * W
 
-        out["bpp_loss"] = sum(
-            (torch.log(likelihoods).sum() / (-math.log(2) * num_pixels))
-            for likelihoods in output["likelihoods"].values()
-        )
+        bpps = self.compute_bpp(output)
+        out["bpp_loss"] = sum(bpps[name] for name in output["likelihoods"].keys())
         out['mse_loss'] = self.mse(output['x1_hat'], target1) + self.mse(output['x2_hat'], target2)
         out['loss'] = self.lmbda * 255 ** 2 * out['mse_loss'] + out['bpp_loss']
 
@@ -89,6 +88,8 @@ class RateDistortionLoss_MM(nn.Module):
         bpps = {}
         for name in output["likelihoods"].keys():
             bpps[name] = torch.log(output["likelihoods"][name]).sum() / (-math.log(2) * num_pixels)
+            if 'c' in name:
+                bpps[name] = bpps[name] * self.lambda2
 
         return bpps
 
