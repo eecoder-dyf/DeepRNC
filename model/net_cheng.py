@@ -39,6 +39,8 @@ class AGNetCompression(CompressionModel):
         self.compressy_v = bmshj2018_factorized(quality=quality, pretrained=pretrained)
 
     def forward(self, x1, x2):
+        # x1 = x1 + torch.randn_like(x1) * 0.02
+        # x2 = x2 + torch.randn_like(x2) * 0.02
         x1_u, x2_u, x1_c, x2_c, _ = self.agnet(x1, x2)
         x1u_compress = self.compressx_u(x1_u)
         x2u_compress = self.compressy_u(x2_u)

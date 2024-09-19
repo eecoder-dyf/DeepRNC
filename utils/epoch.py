@@ -112,7 +112,7 @@ def test_epoch(epoch, dataloader, model, criterion):
     TIME = AverageMeter()
     lpips = pyiqa.create_metric("lpips", device=device)
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
-    bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
+    bpp_dict = {y: AverageMeter() for y in ['y1u', 'y2u', 'y1c', 'y2c']}
 
     starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
 
