@@ -76,6 +76,10 @@ class AGNet(nn.Module):
         self.net_v = Prediction(num_channels=self.channel, num_filters=self.num_filters)
         self.conv_v = nn.Conv2d(in_channels=self.num_filters, out_channels=self.channel, kernel_size=self.kernel_size,
                                 stride=1, padding=self.padding, bias=False)
+        self.conv_x_u = nn.Conv2d(in_channels=self.num_filters, out_channels=self.channel, kernel_size=self.kernel_size,
+                                  stride=1, padding=self.padding, bias=False)
+        self.conv_y_v = nn.Conv2d(in_channels=self.num_filters, out_channels=self.channel, kernel_size=self.kernel_size,
+                                  stride=1, padding=self.padding, bias=False)
         nn.init.xavier_uniform_(self.conv_v.weight.data)
         self.net_ck = Prediction(num_channels=self.channel, num_filters=self.num_filters)
         self.conv_x_ck = nn.Conv2d(in_channels=self.num_filters, out_channels=self.channel,
@@ -96,8 +100,8 @@ class AGNet(nn.Module):
         # print(p_x.size())
         c_k = self.net_z(p_xy)
 
-        x_u = self.conv_u(u)
-        y_u = self.conv_v(v)
+        x_u = self.conv_x_u(u)
+        y_u = self.conv_y_v(v)
         x_c = self.conv_x_ck(c_k)
         y_c = self.conv_y_ck(c_k)   
         x_hat = x_u + x_c

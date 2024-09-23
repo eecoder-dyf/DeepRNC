@@ -91,6 +91,11 @@ def main(rank, world_size, args, args2, port):
 
     last_epoch = -1
     if rank == 0:
+        if args2.agnet:
+            agnet_ckpt = torch.load(args2.agnet, map_location='cpu')
+            agnet_statedict = remove_module_dict(state_dict=agnet_ckpt['model'])
+            net.agnet.load_state_dict(agnet_statedict)
+            print("load agnet ok")
         if os.path.exists(checkpoint):
             print("Loading", checkpoint)
             checkpoint = torch.load(checkpoint, map_location='cpu')
@@ -172,6 +177,7 @@ if __name__ == "__main__":
     port = random.randint(10000, 20000)
     import argparse
     parser2 = argparse.ArgumentParser(add_help=False)
+    parser2.add_argument('--agnet', type=str, help='load agnet model')
     parser2.add_argument('--compression', action='store_true', help='load compression model')
     parser2.add_argument('--quality', type=int, help='quality of the pretrained model', default=8)
     parser2.add_argument('--mu', type=float, help='mu to control the u and c', default=1)

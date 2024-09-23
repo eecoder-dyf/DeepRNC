@@ -45,7 +45,7 @@ class Trainer:
     def __init__(self):
         self.epoch = 200
         self.batch_size = 16
-        self.patch_size = [512, 512]
+        self.patch_size = [640, 640]
         self.criterion = MSELoss(reduction='mean')
         self.lr = 0.0001
         self.path = Path.home() / 'database/RGB-NIR'
@@ -86,12 +86,12 @@ class Trainer:
                 self.optimizer.zero_grad()
                 torch.cuda.synchronize()
                 start_time = time.time()
-                input1_n = input1 + torch.randn_like(input1) * 0.01
-                input2_n = input2 + torch.randn_like(input2) * 0.01
+                input1_n = input1 + torch.randn_like(input1) * 0.05
+                input2_n = input2 + torch.randn_like(input2) * 0
                 x_u, y_u, x_c, y_c, _ = self.model(input1_n, input2_n)
                 x_hat = x_u + x_c
                 y_hat = y_u + y_c
-                loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
+                loss1 = 1000 * self.criterion(input1, x_hat) + 100 * self.criterion(input2, y_hat)
                 epoch_loss.append(loss1.item())
                 loss1.backward()
                 self.optimizer.step()
@@ -116,6 +116,7 @@ class Trainer:
             torch.save(state, os.path.join(model_path, 'last.pth'))
             torch.save(state, os.path.join(model_path, str(ep) + '.pth'))
             if best:
+                print('===> Save best model!')
                 torch.save(state, os.path.join(model_path, 'best.pth'))
         print('===> Finished Training!')
 
@@ -132,18 +133,18 @@ class Trainer:
                 input1, input2 = input[0], input[1]
                 input1 = input1['data'].cuda()
                 input2 = input2['data'].cuda()
-                # input1_n = input1 + torch.randn_like(input1) * 0.005
-                # input2_n = input2 + torch.randn_like(input2) * 0.005
-                input1_n = input1
-                input2_n = input2
+                input1_n = input1 + torch.randn_like(input1) * 0
+                input2_n = input2 + torch.randn_like(input2) * 0
                 x_u, y_u, x_c, y_c, _ = self.model(input1_n, input2_n)
                 x_hat = x_u + x_c
                 y_hat = y_u + y_c
+                view_tensor(x_u, osp.join(model_path, 'xu'), str(batch))
+                view_tensor(y_u, osp.join(model_path, 'yu'), str(batch))
                 view_tensor(x_c, osp.join(model_path, 'xc'), str(batch))
                 view_tensor(y_c, osp.join(model_path, 'yc'), str(batch))
                 view_tensor(input1_n, osp.join(model_path, 'input1'), str(batch))
                 view_tensor(input2_n, osp.join(model_path, 'input2'), str(batch))
-                loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
+                loss1 = 1000 * self.criterion(input1, x_hat) + 0 * self.criterion(input2, y_hat)
                 metric1 = compute_metrics(input1, x_hat)
                 metric2 = compute_metrics(input2, y_hat)
 
