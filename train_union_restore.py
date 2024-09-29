@@ -189,7 +189,7 @@ def main(rank, world_size, args, args2, port):
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
 
-    net = MMCompressionWithEnhance(f_channels=3, N=128).to(rank)
+    net = MMCompressionWithEnhance(f_channels=16, N=128).to(rank)
     optimizer = torch.optim.Adam(net.parameters(), lr=args.learning_rate)
 
     for params in net.Compression.parameters():

@@ -70,7 +70,7 @@ def main(rank, world_size, args, args2, port):
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
 
-    net = MMCompressionWithEnhance(f_channels=3, N=128).to(rank)
+    net = MMCompressionWithEnhance(f_channels=16, N=128).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
 
     # for params in net.parameters():
@@ -92,7 +92,7 @@ def main(rank, world_size, args, args2, port):
     # for params in net.Compression.entropy_bottleneck2.parameters():
     #     params.requires_grad = True
     # for params in net.Compression.agnet.parameters():
-    #     params.requires_grad = True
+    #     params.requires_grad = False
     # for params in net.Compression.aft_igdn2.parameters():
     #     params.requires_grad = True
     # for params in net.Enhancement.parameters():
@@ -105,7 +105,7 @@ def main(rank, world_size, args, args2, port):
     # optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
 
 
-    reduce_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", factor=0.7, patience=20, verbose=True)
+    reduce_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", factor=0.7, patience=30, verbose=True)
     if args.warmup_epochs > 0:
         warmup_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: min(1.0, (epoch + 1) / args.warmup_epochs), last_epoch=-1)
     criterion = RateDistortionLoss_MM(lmbda=args.lmbda)
@@ -147,7 +147,8 @@ def main(rank, world_size, args, args2, port):
                 net, pretrained_dict = load_checkpoint_partially(net, checkpoint["state_dict"])
                 pretrained_dict_keys = list(pretrained_dict.keys())
                 del pretrained_dict
-                print("load checkpoint partially ok, load keys:", pretrained_dict_keys)
+                not_loaded_keys = [key for key in net.state_dict().keys() if key not in pretrained_dict_keys]
+                print("load checkpoint partially ok, not load keys:", not_loaded_keys)
         elif args.pretrained:
             net = load_pretrained_ckpt(net, args.pretrained)
             print("Loading pretrained ok", args.pretrained)

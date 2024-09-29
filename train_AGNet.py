@@ -27,7 +27,7 @@ model_best = os.path.join(model_path, 'best.pth')
 
 def view_tensor(data, path, name):
     data = data.squeeze(0)
-    if data.shape[1] > 3:
+    if data.shape[0] > 3:
         data = data.transpose(0, 2)
         data = torch.nn.functional.avg_pool1d(data, data.shape[2])
         data = data.transpose(0, 2)
@@ -43,7 +43,7 @@ def view_tensor(data, path, name):
 
 class Trainer:
     def __init__(self):
-        self.epoch = 200
+        self.epoch = 1000
         self.batch_size = 16
         self.patch_size = [640, 640]
         self.criterion = MSELoss(reduction='mean')
@@ -86,12 +86,13 @@ class Trainer:
                 self.optimizer.zero_grad()
                 torch.cuda.synchronize()
                 start_time = time.time()
-                input1_n = input1 + torch.randn_like(input1) * 0.05
-                input2_n = input2 + torch.randn_like(input2) * 0
+                noise_level = 0.05
+                input1_n = input1 + torch.randn_like(input1) * (noise_level if batch % 2 == 0 else 0)
+                input2_n = input2 + torch.randn_like(input2) * (0 if batch % 2 == 0 else noise_level)
                 x_u, y_u, x_c, y_c, _ = self.model(input1_n, input2_n)
                 x_hat = x_u + x_c
                 y_hat = y_u + y_c
-                loss1 = 1000 * self.criterion(input1, x_hat) + 100 * self.criterion(input2, y_hat)
+                loss1 = 1000 * self.criterion(input1, x_hat) if batch % 2 == 0 else 1000 * self.criterion(input2, y_hat)
                 epoch_loss.append(loss1.item())
                 loss1.backward()
                 self.optimizer.step()
@@ -114,7 +115,6 @@ class Trainer:
                 'train_loss': self.train_loss
             }
             torch.save(state, os.path.join(model_path, 'last.pth'))
-            torch.save(state, os.path.join(model_path, str(ep) + '.pth'))
             if best:
                 print('===> Save best model!')
                 torch.save(state, os.path.join(model_path, 'best.pth'))
@@ -144,7 +144,7 @@ class Trainer:
                 view_tensor(y_c, osp.join(model_path, 'yc'), str(batch))
                 view_tensor(input1_n, osp.join(model_path, 'input1'), str(batch))
                 view_tensor(input2_n, osp.join(model_path, 'input2'), str(batch))
-                loss1 = 1000 * self.criterion(input1, x_hat) + 0 * self.criterion(input2, y_hat)
+                loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
                 metric1 = compute_metrics(input1, x_hat)
                 metric2 = compute_metrics(input2, y_hat)
 

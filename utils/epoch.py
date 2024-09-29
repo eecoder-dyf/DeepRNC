@@ -112,7 +112,7 @@ def test_epoch(epoch, dataloader, model, criterion):
     TIME = AverageMeter()
     lpips = pyiqa.create_metric("lpips", device=device)
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
-    bpp_dict = {y: AverageMeter() for y in ['y1u', 'y2u', 'y1c', 'y2c']}
+    bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
 
     starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
 
@@ -202,7 +202,7 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
     MS_SSIM2 = AverageMeter()
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=120) if rank == 0 else enumerate(dataloader)
 
-    # bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
+    bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
 
     with torch.no_grad():
         for i, d in loop:
@@ -222,9 +222,9 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
             MSE_Loss.update(out_criterion['mse_loss'].item())
             BPP_Loss.update(out_criterion['bpp_loss'].item())
 
-            # bpps = criterion.compute_bpp(out_net)
-            # for k in bpps.keys():
-            #     bpp_dict[k].update(bpps[k].item())
+            bpps = criterion.compute_bpp(out_net)
+            for k in bpps.keys():
+                bpp_dict[k].update(bpps[k].item())
 
             if d1['modal'][0] == 'rgb':
                 x2 = torch.mean(x2, dim=1).unsqueeze(dim=1)
@@ -250,8 +250,8 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
     PSNR2.reduce_tensor(rank)
     MS_SSIM1.reduce_tensor(rank)
     MS_SSIM2.reduce_tensor(rank)
-    # for k in bpp_dict.keys():
-    #     bpp_dict[k].reduce_tensor(rank)
+    for k in bpp_dict.keys():
+        bpp_dict[k].reduce_tensor(rank)
     if rank == 0:
         print(f'Test epoch {epoch}:'
             f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'
@@ -266,14 +266,120 @@ def test_fsdp_epoch(epoch, dataloader, model, criterion, rank):
             f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} ')
         
         print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
-        # for i, k in enumerate(bpp_dict.keys()):
-        #     end = '\t' if i < len(bpp_dict) - 1 else '\n'
-        #     print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end=end)
+        for i, k in enumerate(bpp_dict.keys()):
+            end = '\t' if i < len(bpp_dict) - 1 else '\n'
+            print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end=end)
+
+    return Loss.avg
+
+def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
+    device = next(model.parameters()).device
+    model.eval()
+    Loss = AverageMeter()
+    MSE_Loss = AverageMeter()
+    BPP_Loss = AverageMeter()
+    PSNR1 = AverageMeter()
+    PSNR2 = AverageMeter()
+    MS_SSIM1 = AverageMeter()
+    MS_SSIM2 = AverageMeter()
+    LPIPS1 = AverageMeter()
+    LPIPS2 = AverageMeter()
+    lpips = pyiqa.create_metric("lpips", device=device)
+    loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
+
+    bpp_dict = {y: AverageMeter() for y in ['y1', 'y2', 'y3', 'z1', 'z2', 'z3']}
+
+    if logdir:
+        logdir.mkdir(parents=True, exist_ok=True)
+        csv_file = open(logdir / 'result.csv', 'w')
+        csv_writer = csv.writer(csv_file)
+        csv_writer.writerow(["file_name", "bpp", "psnr", "psnr1", "psnr2", "ms-ssim", "ms-ssim1", "ms-ssim2"])
+
+    if writer:
+        from torch.utils.tensorboard import SummaryWriter
+        writer = SummaryWriter(log_dir=logdir.__str__())
+    with torch.no_grad():
+        for i, d in loop:
+            d1, d2 = d[0], d[1]
+            x1 = d1['data'].to(device)
+            x2 = d2['data'].to(device)
+            
+            h, w = x1.shape[2], x1.shape[3]
+            Pad = TestPadding(h=h, w=w, p=64)
+            x1_pad, x2_pad = Pad.padding(x1), Pad.padding(x2)
+            out_net = model(x1_pad, x2_pad)
+            out_net['x1_hat'], out_net['x2_hat'] = Pad.repadding(out_net['x1_hat']), Pad.repadding(out_net['x2_hat'])
+            save_picture(out_net['x1_hat'], d1['file'][0], logdir)
+            save_picture(out_net['x2_hat'], d2['file'][0], logdir)
+            out_criterion = criterion(out_net, x1, x2)
+
+            save_picture(Pad.repadding(model.x1u), d1['file'][0], logdir, 'x1u', normalize=False) # 在模型forward中添加self.fc_3 = fc_3
+            save_picture(Pad.repadding(model.x2u), d1['file'][0], logdir, 'x2u', normalize=False)
+            save_picture(Pad.repadding(model.x1c), d1['file'][0], logdir, 'x1c', normalize=False)
+            save_picture(Pad.repadding(model.x2c), d1['file'][0], logdir, 'x2c', normalize=False)
+
+            Loss.update(out_criterion['loss'])
+            MSE_Loss.update(out_criterion['mse_loss'])
+            BPP_Loss.update(out_criterion['bpp_loss'])
+
+            bpps = criterion.compute_bpp(out_net)
+            for k in bpps.keys():
+                bpp_dict[k].update(bpps[k])
+
+            if d1['modal'][0] == 'rgb':
+                x2 = torch.mean(x2, dim=1).unsqueeze(dim=1)
+                out_net['x2_hat'] = torch.mean(out_net['x2_hat'], dim=1).unsqueeze(dim=1)
+            else:
+                x1 = torch.mean(x1, dim=1).unsqueeze(dim=1)
+                out_net['x1_hat'] = torch.mean(out_net['x1_hat'], dim=1).unsqueeze(dim=1)
+
+            metric1 = compute_metrics(x1, out_net['x1_hat'])
+            lpips1 = compute_iqa(metric=lpips, org=x1, rec=out_net['x1_hat'])
+            metric2 = compute_metrics(x2, out_net['x2_hat'])
+            lpips2 = compute_iqa(metric=lpips, org=x2, rec=out_net['x2_hat'])
+            PSNR1.update(metric1['psnr'])
+            PSNR2.update(metric2['psnr'])
+            MS_SSIM1.update(metric1['ms-ssim'])
+            MS_SSIM2.update(metric2['ms-ssim'])
+            LPIPS1.update(lpips1)
+            LPIPS2.update(lpips2)
+
+            loop.set_description(f"Epoch {epoch}")
+
+            if logdir:
+                name = Path(d1['file'][0]).name
+                csv_writer.writerow([name, out_criterion['bpp_loss'].item() / 2, (metric1['psnr']+metric2['psnr'])/2, metric1['psnr'], metric2['psnr'], (metric1['ms-ssim']+metric2['ms-ssim'])/2, metric1['ms-ssim'], metric2['ms-ssim']])
+
+
+    print(f'Test epoch {epoch}:'
+          f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")} |'
+          f'\tLoss: {Loss.avg:.3f} |'
+          f'\tBpp loss: {BPP_Loss.avg / 2:.5f} |'
+          f'\tMSE loss: {MSE_Loss.avg:.5f} |'
+          f'\nPSNR (dB): {(PSNR1.avg + PSNR2.avg) / 2:.4f} |'
+          f'\tPSNR1 (dB): {PSNR1.avg:.4f} |'
+          f'\tPSNR2 (dB): {PSNR2.avg:.4f} |'
+          f'\nMS-SSIM: {(MS_SSIM1.avg + MS_SSIM2.avg) / 2:.4f} |'
+          f'\tMS-SSIM1 (dB): {MS_SSIM1.avg:.4f} |'
+          f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} |'
+          f'\nLPIPS: {(LPIPS1.avg + LPIPS2.avg) / 2:.4f} |'
+          f'\tLPIPS1: {LPIPS1.avg:.4f} |'
+          f'\tLPIPS2: {LPIPS2.avg:.4f}')
+    
+    print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
+    for k in bpp_dict.keys():
+        print(f'{k} bpp: {bpp_dict[k].avg:.4f}', end='\t')
+    print('\n')
+
+    if logdir:
+        csv_writer.writerow(['average', BPP_Loss.avg.item() / 2, (PSNR1.avg + PSNR2.avg) / 2, PSNR1.avg, PSNR2.avg, (MS_SSIM1.avg + MS_SSIM2.avg) / 2, MS_SSIM1.avg, MS_SSIM2.avg])
+        csv_file.close()
 
     return Loss.avg
 
 
-def test_epoch_save(epoch, dataloader, model, criterion, logdir, writer=None):
+
+def test_epoch_ag(epoch, dataloader, model, criterion, logdir, writer=None):
     device = next(model.parameters()).device
     model.eval()
     Loss = AverageMeter()

@@ -201,20 +201,9 @@ class MMComressionModel(CompressionModel):
 
         self.agnet = AGNet(num_channels=3, num_filters=f_channels)
 
-        self.pre_convu = nn.Conv2d(in_channels=f_channels, out_channels=3, kernel_size=1)
-
-        self.pre_conv1 = nn.Sequential(
-            nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1),
-            GDN(in_channels=3)
-        )
-        self.pre_conv2 = nn.Sequential(
-            nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1),
-            GDN(in_channels=3)
-        )
-
         self.g_a_1 = Encoder(in_channels=3, N=N)
         self.g_a_2 = Encoder(in_channels=3, N=N)
-        self.g_a_3 = Encoder(in_channels=3, N=N)
+        self.g_a_3 = Encoder(in_channels=f_channels, N=N)
 
         self.gc1 = GaussianConditional(None)
         self.gc2 = GaussianConditional(None)
@@ -241,14 +230,14 @@ class MMComressionModel(CompressionModel):
         self.param_prediction3 = GaussianEntropyParameters(M=M, time_M=4)
 
         self.g_s_1 = Decoder(out_channels=3, N=N)
-        self.g_s_4 = Decoder(out_channels=3, N=N)
         self.g_s_2 = Decoder(out_channels=3, N=N)
-        self.g_s_3 = Decoder(out_channels=3, N=N)
+        self.g_s_3 = Decoder(out_channels=f_channels, N=N)
 
-        self.aft_igdn1 = GDN(in_channels=3, inverse=True)
+        self.aft_conv_3_1 = nn.Conv2d(in_channels=f_channels, out_channels=3, kernel_size=3, stride=1, padding=1)
+        self.aft_conv_3_2 = nn.Conv2d(in_channels=f_channels, out_channels=3, kernel_size=3, stride=1, padding=1)
+
         self.aft_conv1 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
-        self.aft_igdn2 = GDN(in_channels=3, inverse=True)
-        self.aft_conv2 = nn.Conv2d(in_channels=9, out_channels=3, kernel_size=3, stride=1, padding=1)
+        self.aft_conv2 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
 
     @classmethod
     def from_state_dict(cls, state_dict):
@@ -267,19 +256,17 @@ class MMComressionModel(CompressionModel):
         # f1 = self.fencoder(x1)  # fencoder 共享参数
         # f2 = self.fencoder(x2)
         f1, f2 = x1, x2
-        _, _, fc = self.agnet(f1, f2)
-        fc_3 = self.pre_convu(fc)
-
-        f1u = self.pre_conv1(torch.cat([f1, fc_3], dim=1))
-        f2u = self.pre_conv2(torch.cat([f2, fc_3], dim=1))
+        _, _, f1c, f2c, fc = self.agnet(f1, f2)
+        f1 = x1 - f1c
+        f2 = x2 - f2c
 
         # self.fc_3 = fc_3
         # self.f1u = f1u
         # self.f2u = f2u
 
-        y1 = self.g_a_1(f1u)
-        y2 = self.g_a_2(f2u)
-        y3 = self.g_a_3(fc_3)
+        y1 = self.g_a_1(f1)
+        y2 = self.g_a_2(f2)
+        y3 = self.g_a_3(fc)
 
         z1 = self.h_a_1(y1)
         z2 = self.h_a_2(y2)
@@ -312,12 +299,11 @@ class MMComressionModel(CompressionModel):
         f1u_hat = self.g_s_1(y1_hat)
         f2u_hat = self.g_s_2(y2_hat)
         fc_hat = self.g_s_3(y3_hat)
-        f12_hat = self.g_s_4(y1_hat)
 
-        f1u_hat = self.aft_igdn1(f1u_hat)
-        f2u_hat = self.aft_igdn2(f2u_hat)
+        f1c_hat = self.aft_conv_3_1(fc_hat)
+        f2c_hat = self.aft_conv_3_2(fc_hat)
         
-        f1_hat, f2_hat = torch.cat([f1u_hat, fc_hat], dim=1), torch.cat([f2u_hat, fc_hat, f12_hat], dim=1)
+        f1_hat, f2_hat = torch.cat([f1u_hat, f1c_hat], dim=1), torch.cat([f2u_hat, f2c_hat], dim=1)
         x1_hat, x2_hat = self.aft_conv1(f1_hat), self.aft_conv2(f2_hat) 
 
         return {
@@ -547,8 +533,8 @@ class MMCompressionWithEnhance(CompressionModel):
         super().__init__(**kwargs)
         self.Compression = MMComressionModel(f_channels, N)
         self.Enhancement = RestoreNet(inp_channels=3, out_channels=3)
-        self.patch_embed_x_2 = OverlapPatchEmbed(f_channels*2, 32)
-        self.patch_embed_y_2 = OverlapPatchEmbed(f_channels*3, 32)
+        self.patch_embed_x_2 = OverlapPatchEmbed(6, 32)
+        self.patch_embed_y_2 = OverlapPatchEmbed(6, 32)
 
     
     def forward(self, x1, x2):
