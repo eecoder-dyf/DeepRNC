@@ -142,5 +142,13 @@ def parse_args(argv):
         help='whether to load optimizer'
     )
 
+    parser.add_argument(
+        '--N',
+        type=int,
+        default=128,
+        help='N for the compression model'
+    )
+
+
     args = parser.parse_args(argv)
     return args

@@ -86,6 +86,14 @@ def parse_args(argv):
         default='test',
     )
 
+    parser.add_argument(
+        '--N',
+        type=int,
+        default=128,
+        help='N for the compression model'
+    )
+
+
     args = parser.parse_args(argv)
     return args
 
@@ -93,8 +101,8 @@ def regular_test(args):
     val_dataset = ImageFolder_MM(root=args.dataset, split=args.split, channels=3, modal_list=['rgb', 'nir'])
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
 
-    net = globals()[args.model](f_channels=16, N=128)
-    compute_param_and_flops(net)
+    net = globals()[args.model](f_channels=64, N=args.N)
+    # compute_param_and_flops(net)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'
         device_ids = list(range(torch.cuda.device_count()))

@@ -55,7 +55,7 @@ def main(rank, world_size, args, args2, port):
 
     train_dataset = ImageFolder_MM(root=args.dataset, split='train', size=args.patch_size, channels=3,
                                    modal_list=['rgb', 'nir'])
-    val_dataset = ImageFolder_MM(root=args.dataset, split='val', size=args.patch_size, channels=3,
+    val_dataset = ImageFolder_MM(root=args.dataset, split='val', size=(512,512), channels=3,
                                  modal_list=['rgb', 'nir'])
     train_sampler = DistributedSampler(train_dataset, num_replicas=world_size, rank=rank, shuffle=True)
     val_sampler = DistributedSampler(val_dataset, num_replicas=world_size, rank=rank, shuffle=False)
@@ -70,7 +70,7 @@ def main(rank, world_size, args, args2, port):
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
 
-    net = MMCompressionWithEnhance(f_channels=16, N=128).to(rank)
+    net = MMCompressionWithEnhance(f_channels=64, N=128).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
 
     # for params in net.parameters():

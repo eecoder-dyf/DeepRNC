@@ -54,7 +54,7 @@ def main(rank, world_size, args, port):
 
     train_dataset = ImageFolder_MM(root=args.dataset, split='train', size=args.patch_size, channels=3,
                                    modal_list=['rgb', 'nir'])
-    val_dataset = ImageFolder_MM(root=args.dataset, split='val', size=args.patch_size, channels=3,
+    val_dataset = ImageFolder_MM(root=args.dataset, split='val', size=(512,512), channels=3,
                                  modal_list=['rgb', 'nir'])
     train_sampler = DistributedSampler(train_dataset, num_replicas=world_size, rank=rank, shuffle=True)
     val_sampler = DistributedSampler(val_dataset, num_replicas=world_size, rank=rank, shuffle=False)
@@ -69,7 +69,7 @@ def main(rank, world_size, args, port):
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
 
-    net = MMComressionModel(f_channels=16, N=128).to(rank)
+    net = MMComressionModel(f_channels=64, N=args.N).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
     
     # for params in net.parameters():
@@ -87,12 +87,6 @@ def main(rank, world_size, args, port):
     criterion = RateDistortionLoss_MM(lmbda=args.lmbda)
     save_checkpoint_name = os.path.join(args.exp_name, f'lambda_{args.lmbda}', args.save_checkpoint)
     checkpoint = args.load_checkpoint if args.load_checkpoint else save_checkpoint_name
-
-    if args.agnet:
-        agnet_ckpt = torch.load(args.agnet)
-        agnet_statedict = remove_module_dict(state_dict=agnet_ckpt['model'])
-        net.agnet.load_state_dict(agnet_statedict)
-        print("load agnet ok")
 
     last_epoch = -1
     if rank == 0:
@@ -122,6 +116,12 @@ def main(rank, world_size, args, port):
             print("Loading pretrained ok", args.pretrained)
         else:
             print("train from none")
+
+        if args.agnet:
+            agnet_ckpt = torch.load(args.agnet)
+            agnet_statedict = remove_module_dict(state_dict=agnet_ckpt['model'])
+            net.agnet.load_state_dict(agnet_statedict)
+            print("load agnet ok")
 
     last_epoch = torch.tensor(last_epoch, dtype=torch.int32, device=rank)
     dist.all_reduce(last_epoch, op=dist.ReduceOp.MAX)

@@ -9,7 +9,7 @@ import numpy as np
 import torch.optim as optim
 import matplotlib.pyplot as plt
 from torch.nn import MSELoss
-from model.network_AGNet import AGNet
+from model.cunet_plus import CUNet_plus
 from torchvision import transforms
 from torch.utils.data import DataLoader
 from datasets.image_mm import ImageFolder_MM
@@ -19,7 +19,7 @@ from utils.tools import *
 from compressai.utils.eval_model.__main__ import compute_metrics
 from pathlib import Path
 
-model_path = 'exp_agnet'
+model_path = 'exp_cunet_plus_v2'
 os.makedirs(model_path, exist_ok=True)
 model_latest = os.path.join(model_path, 'last.pth')
 model_best = os.path.join(model_path, 'best.pth')
@@ -44,20 +44,20 @@ def view_tensor(data, path, name):
 class Trainer:
     def __init__(self):
         self.epoch = 1000
-        self.batch_size = 16
-        self.patch_size = [640, 640]
+        self.batch_size = 4
+        self.patch_size = [512, 512]
         self.criterion = MSELoss(reduction='mean')
         self.lr = 0.0001
         self.path = Path.home() / 'database/RGB-NIR'
-        self.train_set = ImageFolder_MM(self.path, split='train', size=self.patch_size, channels=3)
+        self.train_set = ImageFolder_MM(self.path, split='train', size=self.patch_size, channels=1)
         self.train_loader = DataLoader(self.train_set, batch_size=self.batch_size,
                                        shuffle=True, num_workers=0)
-        self.test_set = ImageFolder_MM(self.path, split='test', size=self.patch_size, channels=3)
+        self.test_set = ImageFolder_MM(self.path, split='test', size=self.patch_size, channels=1)
         self.test_loader = DataLoader(self.test_set, batch_size=1,
                                       shuffle=False, num_workers=0)
         device_ids = list(range(torch.cuda.device_count()))
         torch.cuda.set_device('cuda:{}'.format(device_ids[0]))
-        self.model = AGNet(num_channels=3, num_filters=16)
+        self.model = CUNet_plus(num_channels=1, num_filters=64)
         self.model = CustomDataParallel(self.model, device_ids)
         self.model = self.model.cuda(device=device_ids[0])
         self.optimizer = optim.Adam(self.model.parameters(), lr=self.lr)
@@ -86,13 +86,13 @@ class Trainer:
                 self.optimizer.zero_grad()
                 torch.cuda.synchronize()
                 start_time = time.time()
-                noise_level = 0.05
-                input1_n = input1 + torch.randn_like(input1) * (noise_level if batch % 2 == 0 else 0)
-                input2_n = input2 + torch.randn_like(input2) * (0 if batch % 2 == 0 else noise_level)
-                x_u, y_u, x_c, y_c, _ = self.model(input1_n, input2_n)
+                noise_level = 0.1
+                input1_n = input1 + torch.randn_like(input1) * noise_level
+                input2_n = input2 + torch.randn_like(input2) * noise_level * 0
+                _, _, x_u, x_c, y_u, y_c, _ = self.model(input1_n, input2_n)
                 x_hat = x_u + x_c
                 y_hat = y_u + y_c
-                loss1 = 1000 * self.criterion(input1, x_hat) if batch % 2 == 0 else 1000 * self.criterion(input2, y_hat)
+                loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
                 epoch_loss.append(loss1.item())
                 loss1.backward()
                 self.optimizer.step()
@@ -135,15 +135,18 @@ class Trainer:
                 input2 = input2['data'].cuda()
                 input1_n = input1 + torch.randn_like(input1) * 0
                 input2_n = input2 + torch.randn_like(input2) * 0
-                x_u, y_u, x_c, y_c, _ = self.model(input1_n, input2_n)
+                _, _, x_u, x_c, y_u, y_c, _ = self.model(input1_n, input2_n)
                 x_hat = x_u + x_c
                 y_hat = y_u + y_c
                 view_tensor(x_u, osp.join(model_path, 'xu'), str(batch))
                 view_tensor(y_u, osp.join(model_path, 'yu'), str(batch))
+                # view_tensor(x_hat, osp.join(model_path, 'x_hat'), str(batch))
+                # view_tensor(y_hat, osp.join(model_path, 'y_hat'), str(batch))
                 view_tensor(x_c, osp.join(model_path, 'xc'), str(batch))
                 view_tensor(y_c, osp.join(model_path, 'yc'), str(batch))
-                view_tensor(input1_n, osp.join(model_path, 'input1'), str(batch))
-                view_tensor(input2_n, osp.join(model_path, 'input2'), str(batch))
+                
+                # view_tensor(input1_n, osp.join(model_path, 'input1'), str(batch))
+                # view_tensor(input2_n, osp.join(model_path, 'input2'), str(batch))
                 loss1 = 1000 * self.criterion(input1, x_hat) + 1000 * self.criterion(input2, y_hat)
                 metric1 = compute_metrics(input1, x_hat)
                 metric2 = compute_metrics(input2, y_hat)

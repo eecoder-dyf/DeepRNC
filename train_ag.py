@@ -73,13 +73,14 @@ def main(rank, world_size, args, args2, port):
     net = AGNetCompression(quality=args2.quality, pretrained=(True if args2.compression else False)).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
 
-    params_list = ['compressx_u.g_a', 'compressy_u.g_a', 'compressx_v.g_a', 'compressy_v.g_a', 
-                   'compressx_u.g_s', 'compressy_u.g_s', 'compressx_v.g_s', 'compressy_v.g_s'] 
-    for name in params_list:
-        for params in eval('net.' + name).parameters():
-            params.requires_grad = False
-    optimizer.param_groups.clear()
-    optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
+    # params_list = ['compressx_u.g_a', 'compressy_u.g_a', 'compressx_v.g_a', 'compressy_v.g_a', 
+    #                'compressx_u.g_s', 'compressy_u.g_s', 'compressx_v.g_s', 'compressy_v.g_s'] 
+    # params_list = ['compressy_u.g_a', 'compressy_v.g_a', 'compressy_u.g_s', 'compressy_v.g_s'] 
+    # for name in params_list:
+    #     for params in eval('net.' + name).parameters():
+    #         params.requires_grad = False
+    # optimizer.param_groups.clear()
+    # optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
 
 
     reduce_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", factor=0.7, patience=20, verbose=True)

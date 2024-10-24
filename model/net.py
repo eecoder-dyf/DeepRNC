@@ -15,7 +15,7 @@ from compressai.models import CompressionModel
 from compressai.entropy_models import EntropyBottleneck, GaussianConditional
 from .entropy_models import GaussianMixtureConditional
 from compressai.ans import BufferedRansEncoder, RansDecoder
-from .network_AGNet import AGNet
+from .cunet_plus import CUNet_plus
 from .restormer import RestoreNet, OverlapPatchEmbed
 
 class FEncoder(nn.Module):
@@ -190,6 +190,17 @@ class GaussianEntropyParameters(nn.Module):
     def forward(self, params):
         return self.entropy_parameters(params)
 
+def rgb_to_grayscale(image):
+    # 定义转换权重
+    weights = torch.tensor([0.299, 0.587, 0.114], dtype=image.dtype, device=image.device)
+    
+    # 计算加权平均值
+    grayscale_image = torch.tensordot(image, weights, dims=([1], [0]))
+    
+    # 添加单通道维度
+    grayscale_image = grayscale_image.unsqueeze(1)
+    
+    return grayscale_image
 
 
 class MMComressionModel(CompressionModel):
@@ -199,7 +210,7 @@ class MMComressionModel(CompressionModel):
         M = self.N
         self.M = int(M)
 
-        self.agnet = AGNet(num_channels=3, num_filters=f_channels)
+        self.agnet = CUNet_plus(num_channels=1, num_filters=f_channels)
 
         self.g_a_1 = Encoder(in_channels=3, N=N)
         self.g_a_2 = Encoder(in_channels=3, N=N)
@@ -236,8 +247,8 @@ class MMComressionModel(CompressionModel):
         self.aft_conv_3_1 = nn.Conv2d(in_channels=f_channels, out_channels=3, kernel_size=3, stride=1, padding=1)
         self.aft_conv_3_2 = nn.Conv2d(in_channels=f_channels, out_channels=3, kernel_size=3, stride=1, padding=1)
 
-        self.aft_conv1 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
-        self.aft_conv2 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
+        # self.aft_conv1 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
+        # self.aft_conv2 = nn.Conv2d(in_channels=6, out_channels=3, kernel_size=3, stride=1, padding=1)
 
     @classmethod
     def from_state_dict(cls, state_dict):
@@ -255,8 +266,8 @@ class MMComressionModel(CompressionModel):
     def forward(self, x1, x2):
         # f1 = self.fencoder(x1)  # fencoder 共享参数
         # f2 = self.fencoder(x2)
-        f1, f2 = x1, x2
-        _, _, f1c, f2c, fc = self.agnet(f1, f2)
+        f1, f2 = rgb_to_grayscale(x1), rgb_to_grayscale(x2)
+        _, _, _, f1c, _, f2c, fc = self.agnet(f1, f2)
         f1 = x1 - f1c
         f2 = x2 - f2c
 
@@ -303,14 +314,20 @@ class MMComressionModel(CompressionModel):
         f1c_hat = self.aft_conv_3_1(fc_hat)
         f2c_hat = self.aft_conv_3_2(fc_hat)
         
-        f1_hat, f2_hat = torch.cat([f1u_hat, f1c_hat], dim=1), torch.cat([f2u_hat, f2c_hat], dim=1)
-        x1_hat, x2_hat = self.aft_conv1(f1_hat), self.aft_conv2(f2_hat) 
+        # f1_hat, f2_hat = torch.cat([f1u_hat, f1c_hat], dim=1), torch.cat([f2u_hat, f2c_hat], dim=1)
+        # x1_hat, x2_hat = self.aft_conv1(f1_hat), self.aft_conv2(f2_hat) 
+        x1_hat, x2_hat = f1c_hat + f1u_hat, f2c_hat + f2u_hat
+
+        self.x1u = f1u_hat
+        self.x2u = f2u_hat
+        self.x1c = f1c_hat
+        self.x2c = f2c_hat
 
         return {
             'x1_hat': x1_hat,
             'x2_hat': x2_hat,
-            'f1_hat': f1_hat,
-            'f2_hat': f2_hat,
+            # 'f1_hat': f1_hat,
+            # 'f2_hat': f2_hat,
             'likelihoods': {
                 'y1': y1_likelihoods,
                 'y2': y2_likelihoods,
@@ -533,17 +550,16 @@ class MMCompressionWithEnhance(CompressionModel):
         super().__init__(**kwargs)
         self.Compression = MMComressionModel(f_channels, N)
         self.Enhancement = RestoreNet(inp_channels=3, out_channels=3)
-        self.patch_embed_x_2 = OverlapPatchEmbed(6, 32)
-        self.patch_embed_y_2 = OverlapPatchEmbed(6, 32)
 
-    
     def forward(self, x1, x2):
         compressed = self.Compression(x1, x2)
-        x_emb = self.patch_embed_x_2(compressed['f1_hat'])
-        y_emb = self.patch_embed_y_2(compressed['f2_hat'])
-        enhanced = self.Enhancement(x_emb, y_emb)
-        x1_hat = compressed['x1_hat'] + enhanced['x1_re']
-        x2_hat = compressed['x2_hat'] + enhanced['x2_re']
+        self.x1u = self.Compression.x1u
+        self.x2u = self.Compression.x2u
+        self.x1c = self.Compression.x1c
+        self.x2c = self.Compression.x2c
+        enhanced = self.Enhancement(compressed['x1_hat'], compressed['x2_hat'])
+        x1_hat = enhanced['x1_hat']
+        x2_hat = enhanced['x2_hat']
         return {
             'x1_hat': x1_hat,
             'x2_hat': x2_hat,

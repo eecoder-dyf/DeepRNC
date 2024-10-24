@@ -86,6 +86,8 @@ def parse_args(argv):
         default='test',
     )
 
+    parser.add_argument('--quality', type=int, help='quality of the pretrained model', default=8)
+
     args = parser.parse_args(argv)
     return args
 
@@ -93,7 +95,7 @@ def regular_test(args):
     val_dataset = ImageFolder_MM(root=args.dataset, split=args.split, channels=3, modal_list=['rgb', 'nir'])
     val_loader = DataLoader(val_dataset, batch_size=1, num_workers=1, shuffle=False, pin_memory=True)
 
-    net = globals()[args.model](quality=8)
+    net = globals()[args.model](quality=args.quality, pretrained=False)
     compute_param_and_flops(net)
     if args.cuda and torch.cuda.is_available():
         device = 'cuda'
@@ -108,7 +110,7 @@ def regular_test(args):
 
     if os.path.exists(checkpoint):
         print("Loading", checkpoint)
-        checkpoint = torch.load(checkpoint, map_location=device)
+        checkpoint = torch.load(checkpoint, map_location='cpu')
         checkpoint["state_dict"] = remove_module_dict(checkpoint["state_dict"])
         last_epoch = checkpoint["epoch"]
         net.load_state_dict(checkpoint["state_dict"])

@@ -2,7 +2,7 @@ import torch
 from compressai.models import Cheng2020Attention, CompressionModel
 from .restormer import RestoreNet, OverlapPatchEmbed
 from compressai.zoo import cheng2020_attn, bmshj2018_factorized
-from .network_AGNet import AGNet
+from .cunet_plus import CUNet_plus
 
 class MMCompressionWithEnhance(CompressionModel):
     def __init__(self, N=192, pretrained=False):
@@ -32,7 +32,7 @@ class MMCompressionWithEnhance(CompressionModel):
 class AGNetCompression(CompressionModel):
     def __init__(self, quality=8, pretrained=False):
         super().__init__()
-        self.agnet = AGNet(num_channels=3, num_filters=16)
+        self.agnet = CUNet_plus(num_channels=3, num_filters=64)
         self.compressx_u = bmshj2018_factorized(quality=quality, pretrained=pretrained)
         self.compressy_u = bmshj2018_factorized(quality=quality, pretrained=pretrained)
         self.compressx_v = bmshj2018_factorized(quality=quality, pretrained=pretrained)
@@ -41,7 +41,7 @@ class AGNetCompression(CompressionModel):
     def forward(self, x1, x2):
         # x1 = x1 + torch.randn_like(x1) * 0.02
         # x2 = x2 + torch.randn_like(x2) * 0.02
-        x1_u, x2_u, x1_c, x2_c, _ = self.agnet(x1, x2)
+        _, _, x1_u, x1_c, x2_u, x2_c, _ = self.agnet(x1, x2)
         x1u_compress = self.compressx_u(x1_u)
         x2u_compress = self.compressy_u(x2_u)
         x1c_compress = self.compressx_v(x1_c)
