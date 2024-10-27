@@ -70,7 +70,7 @@ def main(rank, world_size, args, args2, port):
     init_start_event = torch.cuda.Event(enable_timing=True)
     init_end_event = torch.cuda.Event(enable_timing=True)
 
-    net = MMCompressionWithEnhance(f_channels=64, N=128).to(rank)
+    net = MMCompressionWithEnhance(f_channels=64, N=args.N).to(rank)
     optimizer, aux_optimizer = configure_optimizers(net, args)
 
     # for params in net.parameters():
