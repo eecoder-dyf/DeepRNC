@@ -174,7 +174,7 @@ def main(rank, world_size, args, args2, port):
 
     train_dataset = ImageFolder_MM(root=args.dataset, split='train', size=args.patch_size, channels=3,
                                    modal_list=['rgb', 'nir'])
-    val_dataset = ImageFolder_MM(root=args.dataset, split='val', size=args.patch_size, channels=3,
+    val_dataset = ImageFolder_MM(root=args.dataset, split='val', size=args.test_patch_size, channels=3,
                                  modal_list=['rgb', 'nir'])
     train_sampler = DistributedSampler(train_dataset, num_replicas=world_size, rank=rank, shuffle=True)
     val_sampler = DistributedSampler(val_dataset, num_replicas=world_size, rank=rank, shuffle=False)

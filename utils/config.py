@@ -65,6 +65,14 @@ def parse_args(argv):
     )
 
     parser.add_argument(
+        "--test-patch-size",
+        type=int,
+        nargs=2,
+        default=None,
+        help="Size of the patches to be cropped (default: %(default)s)",
+    )
+
+    parser.add_argument(
         '-b',
         '--batch-size',
         type=int,
