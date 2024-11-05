@@ -149,6 +149,9 @@ def test_epoch(epoch, dataloader, model, criterion, metric):
             for k in bpps.keys():
                 bpp_dict[k].update(bpps[k])
 
+            iqa1 = compute_iqa(metric=iqa, org=x1, rec=out_net['x1_hat'])
+            iqa2 = compute_iqa(metric=iqa, org=x2, rec=out_net['x2_hat'])
+
             if d1['modal'][0] == 'rgb':
                 x2 = torch.mean(x2, dim=1).unsqueeze(dim=1)
                 out_net['x2_hat'] = torch.mean(out_net['x2_hat'], dim=1).unsqueeze(dim=1)
@@ -158,8 +161,7 @@ def test_epoch(epoch, dataloader, model, criterion, metric):
 
             metric1 = compute_metrics(x1, out_net['x1_hat'])
             metric2 = compute_metrics(x2, out_net['x2_hat'])
-            iqa1 = compute_iqa(metric=iqa, org=x1, rec=out_net['x1_hat'])
-            iqa2 = compute_iqa(metric=iqa, org=x2, rec=out_net['x2_hat'])
+
             PSNR1.update(metric1['psnr'])
             PSNR2.update(metric2['psnr'])
             MS_SSIM1.update(metric1['ms-ssim'])
@@ -182,8 +184,8 @@ def test_epoch(epoch, dataloader, model, criterion, metric):
           f'\tMS-SSIM1 (dB): {MS_SSIM1.avg:.4f} |'
           f'\tMS-SSIM2 (dB): {MS_SSIM2.avg:.4f} '
           f'\n{iqa_name}: {(IQA1.avg + IQA2.avg) / 2:.4f} |'
-          f'\t{iqa_name}: {IQA1.avg:.4f} |'
-          f'\t{iqa_name}: {IQA2.avg:.4f}')
+          f'\t{iqa_name}1: {IQA1.avg:.4f} |'
+          f'\t{iqa_name}2: {IQA2.avg:.4f}')
     
     print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
     for i, k in enumerate(bpp_dict.keys()):
@@ -563,8 +565,8 @@ def inference_epoch(epoch, dataloader, model, metric):
           f'\tMS-SSIM1: {MS_SSIM1.avg:.4f}'
           f'\tMS-SSIM2: {MS_SSIM2.avg:.4f}'
           f'\n{iqa_name}: {(IQA1.avg + IQA2.avg) / 2:.4f}'
-          f'\t{iqa_name}: {IQA1.avg:.4f}'
-          f'\t{iqa_name}: {IQA2.avg:.4f}')
+          f'\t{iqa_name}1: {IQA1.avg:.4f}'
+          f'\t{iqa_name}2: {IQA2.avg:.4f}')
     
     print(f"modal1: {d1['modal']}, modal2: {d2['modal']}")
 
