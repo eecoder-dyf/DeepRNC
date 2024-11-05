@@ -246,5 +246,5 @@ def save_picture(tensor, source_path, target_path, folder_name=None, normalize=F
 def compute_iqa(metric, org: torch.Tensor, rec: torch.Tensor, max_val: int = 255):
     org = (org * max_val).clamp(0, max_val).round() / max_val
     rec = (rec * max_val).clamp(0, max_val).round() / max_val
-    lpips = metric(org, rec)
-    return lpips.item()
+    iqa = metric(org, rec)
+    return iqa.item()

@@ -93,6 +93,13 @@ def parse_args(argv):
         help='N for the compression model'
     )
 
+    parser.add_argument(
+        '--metric',
+        type=str,
+        default="vif",
+        help='using iqa metric'
+    )
+
 
     args = parser.parse_args(argv)
     return args
@@ -126,14 +133,14 @@ def regular_test(args):
     
     if args.visualize:
         logdir = Path(args.load_checkpoint).parent / args.logdir
-        val_loss = test_epoch_save(last_epoch, val_loader, net, criterion, logdir, writer=None)
+        val_loss = test_epoch_save(last_epoch, val_loader, net, criterion, logdir, args.metric, writer=None)
     elif args.entropy_estimation:
         print("test by entropy estimation")
-        val_loss = test_epoch(last_epoch, val_loader, net, criterion)
+        val_loss = test_epoch(last_epoch, val_loader, net, criterion, args.metric)
     else:
         net.update(force=True)
         print("update entropy models ok, start to test real codec")
-        inference_epoch(last_epoch, val_loader, net)    
+        inference_epoch(last_epoch, val_loader, net, args.metric)    
 
 def main(argv):
     args = parse_args(argv)
