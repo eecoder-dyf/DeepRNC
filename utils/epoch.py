@@ -313,14 +313,14 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, metric, writer=
             x1_pad, x2_pad = Pad.padding(x1), Pad.padding(x2)
             out_net = model(x1_pad, x2_pad)
             out_net['x1_hat'], out_net['x2_hat'] = Pad.repadding(out_net['x1_hat']), Pad.repadding(out_net['x2_hat'])
-            # save_picture(out_net['x1_hat'], d1['file'][0], logdir)
-            # save_picture(out_net['x2_hat'], d2['file'][0], logdir)
+            save_picture(out_net['x1_hat'], d1['file'][0], logdir)
+            save_picture(out_net['x2_hat'], d2['file'][0], logdir)
             out_criterion = criterion(out_net, x1, x2)
 
-            # save_picture(Pad.repadding(model.x1u), d1['file'][0], logdir, 'x1u', normalize=False) # 在模型forward中添加self.fc_3 = fc_3
-            # save_picture(Pad.repadding(model.x2u), d1['file'][0], logdir, 'x2u', normalize=False)
-            # save_picture(Pad.repadding(model.x1c), d1['file'][0], logdir, 'x1c', normalize=False)
-            # save_picture(Pad.repadding(model.x2c), d1['file'][0], logdir, 'x2c', normalize=False)
+            save_picture(Pad.repadding(model.x1u), d1['file'][0], logdir, 'x1u', normalize=False) # 在模型forward中添加self.fc_3 = fc_3
+            save_picture(Pad.repadding(model.x2u), d1['file'][0], logdir, 'x2u', normalize=False)
+            save_picture(Pad.repadding(model.x1c), d1['file'][0], logdir, 'x1c', normalize=True)
+            save_picture(Pad.repadding(model.x2c), d1['file'][0], logdir, 'x2c', normalize=True)
 
             Loss.update(out_criterion['loss'])
             MSE_Loss.update(out_criterion['mse_loss'])

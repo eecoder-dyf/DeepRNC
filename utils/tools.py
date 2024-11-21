@@ -231,7 +231,8 @@ def save_picture(tensor, source_path, target_path, folder_name=None, normalize=F
     if normalize:
         tensor = (tensor - tensor.min()) / (tensor.max() - tensor.min())
         tensor = kornia.enhance.equalize(tensor)
-        tensor = kornia.color.rgb_to_grayscale(tensor)
+        if tensor.shape[1] == 3:
+            tensor = kornia.color.rgb_to_grayscale(tensor)
     source_path = Path(source_path)
     name = source_path.name
     if folder_name:

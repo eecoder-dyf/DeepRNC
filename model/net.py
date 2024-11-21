@@ -318,10 +318,10 @@ class MMComressionModel(CompressionModel):
         # x1_hat, x2_hat = self.aft_conv1(f1_hat), self.aft_conv2(f2_hat) 
         x1_hat, x2_hat = f1c_hat + f1u_hat, f2c_hat + f2u_hat
 
-        self.x1u = f1u_hat
-        self.x2u = f2u_hat
-        self.x1c = f1c_hat
-        self.x2c = f2c_hat
+        self.x1u = f1
+        self.x2u = f2
+        self.x1c = f1c
+        self.x2c = f2c
 
         return {
             'x1_hat': x1_hat,
