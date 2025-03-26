@@ -322,6 +322,11 @@ def test_epoch_save(epoch, dataloader, model, criterion, logdir, metric, writer=
             save_picture(Pad.repadding(model.x1c), d1['file'][0], logdir, 'x1c', normalize=True)
             save_picture(Pad.repadding(model.x2c), d1['file'][0], logdir, 'x2c', normalize=True)
 
+            save_picture(Pad.repadding(model.x1u_h), d1['file'][0], logdir, 'x1u_h', normalize=False) # 在模型forward中添加self.fc_3 = fc_3
+            save_picture(Pad.repadding(model.x2u_h), d1['file'][0], logdir, 'x2u_h', normalize=False)
+            save_picture(Pad.repadding(model.x1c_h), d1['file'][0], logdir, 'x1c_h', normalize=True)
+            save_picture(Pad.repadding(model.x2c_h), d1['file'][0], logdir, 'x2c_h', normalize=True)
+
             Loss.update(out_criterion['loss'])
             MSE_Loss.update(out_criterion['mse_loss'])
             BPP_Loss.update(out_criterion['bpp_loss'])
@@ -426,10 +431,10 @@ def test_epoch_ag(epoch, dataloader, model, criterion, logdir, writer=None):
             save_picture(out_net['x2_hat'], d2['file'][0], logdir)
             out_criterion = criterion(out_net, x1, x2)
 
-            save_picture(Pad.repadding(model.x1u), d1['file'][0], logdir, 'x1u', normalize=False) # 在模型forward中添加self.fc_3 = fc_3
-            save_picture(Pad.repadding(model.x2u), d1['file'][0], logdir, 'x2u', normalize=False)
-            save_picture(Pad.repadding(model.x1c), d1['file'][0], logdir, 'x1c', normalize=False)
-            save_picture(Pad.repadding(model.x2c), d1['file'][0], logdir, 'x2c', normalize=False)
+            # save_picture(Pad.repadding(model.x1u), d1['file'][0], logdir, 'x1u', normalize=False) # 在模型forward中添加self.fc_3 = fc_3
+            # save_picture(Pad.repadding(model.x2u), d1['file'][0], logdir, 'x2u', normalize=False)
+            # save_picture(Pad.repadding(model.x1c), d1['file'][0], logdir, 'x1c', normalize=False)
+            # save_picture(Pad.repadding(model.x2c), d1['file'][0], logdir, 'x2c', normalize=False)
 
             Loss.update(out_criterion['loss'])
             MSE_Loss.update(out_criterion['mse_loss'])

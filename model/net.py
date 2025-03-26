@@ -322,6 +322,10 @@ class MMComressionModel(CompressionModel):
         self.x2u = f2
         self.x1c = f1c
         self.x2c = f2c
+        self.x1u_h = f1u_hat
+        self.x2u_h = f2u_hat
+        self.x1c_h = f1c_hat
+        self.x2c_h = f2c_hat
 
         return {
             'x1_hat': x1_hat,
@@ -557,6 +561,10 @@ class MMCompressionWithEnhance(CompressionModel):
         self.x2u = self.Compression.x2u
         self.x1c = self.Compression.x1c
         self.x2c = self.Compression.x2c
+        self.x1u_h = self.Compression.x1u_h
+        self.x2u_h = self.Compression.x2u_h
+        self.x1c_h = self.Compression.x1c_h
+        self.x2c_h = self.Compression.x2c_h
         enhanced = self.Enhancement(compressed['x1_hat'], compressed['x2_hat'])
         x1_hat = enhanced['x1_hat']
         x2_hat = enhanced['x2_hat']
