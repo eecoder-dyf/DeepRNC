@@ -343,18 +343,14 @@ class MMComressionModel(CompressionModel):
         }   
 
     def compress(self, x1, x2):
-        # f1 = self.fencoder(x1)  # fencoder 共享参数
-        # f2 = self.fencoder(x2)
-        f1, f2 = x1, x2
-        _, _, fc = self.agnet(f1, f2)
-        fc_3 = self.pre_convu(fc)
+        f1, f2 = rgb_to_grayscale(x1), rgb_to_grayscale(x2)
+        _, _, _, f1c, _, f2c, fc = self.agnet(f1, f2)
+        f1 = x1 - f1c
+        f2 = x2 - f2c
 
-        f1u = self.pre_conv1(torch.cat([f1, fc_3], dim=1))
-        f2u = self.pre_conv2(torch.cat([f2, fc_3], dim=1))
-
-        y1 = self.g_a_1(f1u)
-        y2 = self.g_a_2(f2u)
-        y3 = self.g_a_3(fc_3)
+        y1 = self.g_a_1(f1)
+        y2 = self.g_a_2(f2)
+        y3 = self.g_a_3(fc)
 
         z1 = self.h_a_1(y1)
         z2 = self.h_a_2(y2)
@@ -391,16 +387,21 @@ class MMComressionModel(CompressionModel):
 
         for i in range(y1.size(0)):
             string1 = self._compress_ar(y1_hat[i:i+1], params1[i:i+1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i:i+1], branch=1)
-            string2 = self._compress_ar(y2_hat[i:i+1], params2[i:i+1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i:i+1], branch=1)
+            string2 = self._compress_ar(y2_hat[i:i+1], params2[i:i+1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i:i+1], branch=2)
             y1_strings.append(string1)
             y2_strings.append(string2)
 
         return {"strings": [y1_strings, z1_strings, y2_strings, z2_strings, y3_strings, z3_strings], "shape": z1.size()[-2:]}
 
     def _compress_ar(self, y_hat, params, height, width, kernel_size, padding, y3_hat=None, branch=3):
-        cdf = eval(f"self.gc{branch}.quantized_cdf.tolist()")
-        cdf_lengths = eval(f"self.gc{branch}.cdf_length.tolist()")
-        offsets = eval(f"self.gc{branch}.offset.tolist()")
+        # Get appropriate conditional entropy model and components using getattr
+        gc = getattr(self, f"gc{branch}")
+        context_prediction = getattr(self, f"context_prediction{branch}")
+        param_prediction = getattr(self, f"param_prediction{branch}")
+
+        cdf = gc.quantized_cdf.tolist()
+        cdf_lengths = gc.cdf_length.tolist()
+        offsets = gc.offset.tolist()
 
         encoder = BufferedRansEncoder()
         symbols_list = []
@@ -408,30 +409,33 @@ class MMComressionModel(CompressionModel):
 
         # Warning, this is slow...
         # TODO: profile the calls to the bindings...
-        masked_weight = eval(f"self.context_prediction{branch}.weight") * eval(f"self.context_prediction{branch}.mask")
+        masked_weight = context_prediction.weight * context_prediction.mask
         for h in range(height):
             for w in range(width):
                 y_crop = y_hat[:, :, h : h + kernel_size, w : w + kernel_size]
                 ctx_p = F.conv2d(
                     y_crop,
                     masked_weight,
-                    bias=eval(f"self.context_prediction{branch}.bias"),
+                    bias=context_prediction.bias,
                 )
                 # 1x1 conv for the entropy parameters prediction network, so
                 # we only keep the elements in the "center"
                 p = params[:, :, h : h + 1, w : w + 1]
-                if branch == 3:
-                    gaussian_params = self.param_prediction3(torch.cat((p, ctx_p), dim=1))
-                else:
+                
+                # Handle different input construction based on branch
+                input_tensors = [p, ctx_p]
+                if branch != 3:  # For branches 1 and 2, include y3_hat
                     y3_crop = y3_hat[:, :, h + padding : h + padding + 1, w + padding : w + padding + 1]
-                    gaussian_params = eval(f"self.param_prediction{branch}")(torch.cat((p, ctx_p, y3_crop), dim=1))
+                    input_tensors.append(y3_crop)
+                    
+                gaussian_params = param_prediction(torch.cat(input_tensors, dim=1))
                 gaussian_params = gaussian_params.squeeze(3).squeeze(2)
                 scales_hat, means_hat = gaussian_params.chunk(2, 1)
 
-                indexes = eval(f"self.gc{branch}").build_indexes(scales_hat)
+                indexes = gc.build_indexes(scales_hat)
 
                 y_crop = y_crop[:, :, padding, padding]
-                y_q = eval(f"self.gc{branch}").quantize(y_crop, "symbols", means_hat)
+                y_q = gc.quantize(y_crop, "symbols", means_hat)
                 y_hat[:, :, h + padding, w + padding] = y_q + means_hat
 
                 symbols_list.extend(y_q.squeeze().tolist())
@@ -481,10 +485,10 @@ class MMComressionModel(CompressionModel):
             self._decompress_ar(y_string, y3_hat[i : i + 1], params3[i : i + 1], y_height, y_width, kernel_size, padding)
 
         for i, y_string in enumerate(strings[0]):
-            self._decompress_ar(y_string, y1_hat[i : i + 1], params1[i : i + 1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat, branch=1)
+            self._decompress_ar(y_string, y1_hat[i : i + 1], params1[i : i + 1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i : i + 1], branch=1)
 
         for i, y_string in enumerate(strings[2]):
-            self._decompress_ar(y_string, y2_hat[i : i + 1], params2[i : i + 1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat, branch=2)
+            self._decompress_ar(y_string, y2_hat[i : i + 1], params2[i : i + 1], y_height, y_width, kernel_size, padding, y3_hat=y3_hat[i : i + 1], branch=2)
 
         y1_hat = F.pad(y1_hat, (-padding, -padding, -padding, -padding))
         y2_hat = F.pad(y2_hat, (-padding, -padding, -padding, -padding))
@@ -494,14 +498,10 @@ class MMComressionModel(CompressionModel):
         f2u_hat = self.g_s_2(y2_hat)
         fc_hat = self.g_s_3(y3_hat)
 
-        f1u_hat = self.aft_igdn1(f1u_hat)
-        f1_hat = self.aft_conv1(torch.cat([f1u_hat, fc_hat], dim=1))
-        f2u_hat = self.aft_igdn2(f2u_hat)
-        f2_hat = self.aft_conv2(torch.cat([f2u_hat, fc_hat], dim=1))
-
-        # x1_hat = self.fdecoder(f1_hat)
-        # x2_hat = self.fdecoder(f2_hat)
-        x1_hat, x2_hat = f1_hat, f2_hat
+        f1c_hat = self.aft_conv_3_1(fc_hat)
+        f2c_hat = self.aft_conv_3_2(fc_hat)
+        
+        x1_hat, x2_hat = f1c_hat + f1u_hat, f2c_hat + f2u_hat
 
         return {
             "x1_hat" : x1_hat,
@@ -510,40 +510,44 @@ class MMComressionModel(CompressionModel):
 
 
     def _decompress_ar(self, y_string, y_hat, params, height, width, kernel_size, padding, y3_hat=None, branch=3):
-        cdf = eval(f"self.gc{branch}.quantized_cdf.tolist()")
-        cdf_lengths = eval(f"self.gc{branch}.cdf_length.tolist()")
-        offsets = eval(f"self.gc{branch}.offset.tolist()")
+        gc = getattr(self, f"gc{branch}")
+        cdf = gc.quantized_cdf.tolist()
+        cdf_lengths = gc.cdf_length.tolist()
+        offsets = gc.offset.tolist()
 
         decoder = RansDecoder()
         decoder.set_stream(y_string)
 
+        context_prediction = getattr(self, f"context_prediction{branch}")
+        param_prediction = getattr(self, f"param_prediction{branch}")
+
         for h in range(height):
             for w in range(width):
-                # only perform the 5x5 convolution on a cropped tensor
-                # centered in (h, w)
+            # only perform the 5x5 convolution on a cropped tensor
+            # centered in (h, w)
                 y_crop = y_hat[:, :, h : h + kernel_size, w : w + kernel_size]
                 ctx_p = F.conv2d(
                     y_crop,
-                    eval(f"self.context_prediction{branch}.weight"),
-                    bias=eval(f"self.context_prediction{branch}.bias"),
+                    context_prediction.weight,
+                    bias=context_prediction.bias,
                 )
                 # 1x1 conv for the entropy parameters prediction network, so
                 # we only keep the elements in the "center"
                 p = params[:, :, h : h + 1, w : w + 1]
                 if branch == 3:
-                    gaussian_params = self.param_prediction3(torch.cat((p, ctx_p), dim=1))
+                    gaussian_params = param_prediction(torch.cat((p, ctx_p), dim=1))
                 else:
                     y3_crop = y3_hat[:, :, h + padding : h + padding + 1, w + padding : w + padding + 1]
-                    gaussian_params = eval(f"self.param_prediction{branch}")(torch.cat((p, ctx_p, y3_crop), dim=1))
+                    gaussian_params = param_prediction(torch.cat((p, ctx_p, y3_crop), dim=1))
 
                 scales_hat, means_hat = gaussian_params.chunk(2, 1)
 
-                indexes = eval(f"self.gc{branch}.build_indexes")(scales_hat)
+                indexes = gc.build_indexes(scales_hat)
                 rv = decoder.decode_stream(
                     indexes.squeeze().tolist(), cdf, cdf_lengths, offsets
                 )
                 rv = torch.Tensor(rv).reshape(1, -1, 1, 1)
-                rv = eval(f"self.gc{branch}.dequantize")(rv, means_hat)
+                rv = gc.dequantize(rv, means_hat)
 
                 hp = h + padding
                 wp = w + padding

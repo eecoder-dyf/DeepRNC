@@ -117,6 +117,7 @@ def regular_test(args):
         net = net.cuda(device=device_ids[0])
     else:
         device = 'cpu'
+        print("use cpu to inference")
 
     criterion = RateDistortionLoss_MM(lmbda=args.lmbda)
     checkpoint = args.load_checkpoint
