@@ -549,7 +549,6 @@ def inference_epoch(epoch, dataloader, model, metric):
             metric1 = compute_metrics(x1, out_dec['x1_hat'])
             iqa1 = compute_iqa(metric=iqa, org=x1, rec=out_dec['x1_hat'])
             metric2 = compute_metrics(x2, out_dec['x2_hat'])
-            print(x2.shape, out_dec['x2_hat'].shape)
             iqa2 = compute_iqa(metric=iqa, org=x2, rec=out_dec['x2_hat'])
             PSNR1.update(metric1['psnr'])
             PSNR2.update(metric2['psnr'])
