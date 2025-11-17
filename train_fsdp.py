@@ -81,7 +81,7 @@ def main(rank, world_size, args, port):
     # optimizer.param_groups.clear()
     # optimizer.add_param_group({'params': filter(lambda p: p.requires_grad, net.parameters())})
 
-    reduce_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", factor=0.7, patience=30, verbose=True)
+    reduce_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, "min", factor=0.5, patience=args.patience, verbose=True)
     if args.warmup_epochs > 0:
         warmup_scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda epoch: min(1.0, (epoch + 1) / args.warmup_epochs), last_epoch=-1)
     criterion = RateDistortionLoss_MM(lmbda=args.lmbda)
