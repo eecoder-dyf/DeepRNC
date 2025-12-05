@@ -505,11 +505,12 @@ def inference_epoch(epoch, dataloader, model, metric):
     MS_SSIM2 = AverageMeter()
     IQA1 = AverageMeter()
     IQA2 = AverageMeter()
-    TIME = AverageMeter()
+    TIME_ENC = AverageMeter()
+    TIME_DEC = AverageMeter()
     iqa = pyiqa.create_metric(metric, device=device)
     iqa_name = iqa.metric_name
     loop = tqdm(enumerate(dataloader), total=len(dataloader), ncols=100)
-    starter, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+    starter, encoder, ender = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
 
     with torch.no_grad():
         for i, d in loop:
@@ -525,13 +526,16 @@ def inference_epoch(epoch, dataloader, model, metric):
             starter.record()
 
             out_enc = model.compress(x1_pad, x2_pad)
+
+            encoder.record()
+            torch.cuda.synchronize()
+            TIME_ENC.update(starter.elapsed_time(encoder))
+
             out_dec = model.decompress(out_enc['strings'], out_enc['shape'])
 
             ender.record()
             torch.cuda.synchronize()
-            codec_time = starter.elapsed_time(ender)
-            TIME.update(codec_time)
-
+            TIME_DEC.update(encoder.elapsed_time(ender))
 
             out_dec['x1_hat'], out_dec['x2_hat'] = Pad.repadding(out_dec['x1_hat']), Pad.repadding(out_dec['x2_hat'])
 
@@ -561,7 +565,9 @@ def inference_epoch(epoch, dataloader, model, metric):
 
     print(f'Test epoch {epoch}:'
           f'Time: {time.strftime("%Y-%m-%d %H:%M:%S")}'
-          f'\tCodec Time:{TIME.avg :.3f} ms |'
+          f'\nEncoder Time:{TIME_ENC.avg :.3f} ms |'
+          f'\tDecoder Time:{TIME_DEC.avg :.3f} ms |'
+          f'\tCodec Time:{(TIME_ENC.avg + TIME_DEC.avg) :.3f} ms |'
           f'\tBpp: {BPP_Loss.avg / 2:.5f}'
           f'\nPSNR (dB): {(PSNR1.avg + PSNR2.avg) / 2:.4f}'
           f'\tPSNR1 (dB): {PSNR1.avg:.4f}'
