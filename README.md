@@ -27,3 +27,5 @@ CUDA_VISIBLE_DEVICES=0,1 python -W ignore train_union.py --dataset ~/database/wo
 CUDA_VISIBLE_DEVICES=0 python eval.py --cuda --dataset ~/database/worldstart --entropy-estimation --lambda 0.0025 --N 192 --load-checkpoint exp_worldstart/lambda_0.0025/union_best_loss.pth.tar
 ```
 
+## Pretrained Weights
+Please download the pretrained weights from the [北航云盘](https://bhpan.buaa.edu.cn/link/AAD24CB00DB4C745F4A700EB13EF7598CB)
